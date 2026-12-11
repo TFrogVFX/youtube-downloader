@@ -2032,6 +2032,15 @@ class PathLabel(QtWidgets.QLabel):
         self.setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideMiddle, max(40, self.width())))
 
 
+def lang_name(code: str) -> str:
+    """'de' -> 'German', 'en-US' -> 'English' (the code itself if Qt doesn't know it)."""
+    base = str(code or "").replace("-desc", "")
+    loc = QtCore.QLocale(base.replace("-", "_"))
+    if loc.language() in (QtCore.QLocale.Language.C, QtCore.QLocale.Language.AnyLanguage):
+        return base or "?"
+    return QtCore.QLocale.languageToString(loc.language())
+
+
 class FitStack(QtWidgets.QWidget):
     """Pages on top of each other, only the current one is shown – and only its height counts
     (a QStackedWidget is as high as its biggest page, that left a gap under the short Audio and GIF settings)."""
@@ -3706,6 +3715,23 @@ class MainWindow(QtWidgets.QMainWindow):
         self.stack.addWidget(self._page_audio())
         self.stack.addWidget(self._page_gif())
         ov.addWidget(self.stack)
+        self._alang_code = None
+        self.alang_row = QtWidgets.QWidget()
+        alr = QtWidgets.QHBoxLayout(self.alang_row)
+        alr.setContentsMargins(0, 0, 0, 0)
+        alr.setSpacing(12)
+        h_lang = ("This video has its sound in several languages (YouTube dubs some videos, also automatically). "
+                  "Original = the language the video was made in. The preview plays the language you pick.")
+        self.lbl_alang = self._field("Language", "Audio language", h_lang)
+        self.cb_alang = QtWidgets.QComboBox()
+        self.cb_alang.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_alang.setMinimumContentsLength(6)
+        tip(self.cb_alang, "Audio language", h_lang)
+        self.cb_alang.currentIndexChanged.connect(self._alang_changed)
+        alr.addWidget(self.lbl_alang)
+        alr.addWidget(self.cb_alang, 1)
+        self.alang_row.hide()
+        ov.addWidget(self.alang_row)
         sr = QtWidgets.QHBoxLayout()
         sr.setSpacing(12)
         h_speed = ("Makes the saved file faster or slower (picture and sound; the voice keeps its pitch). The preview "
@@ -3730,6 +3756,7 @@ class MainWindow(QtWidgets.QMainWindow):
             if isinstance(g_, QtWidgets.QGridLayout):
                 g_.setColumnMinimumWidth(0, col)
         self.lbl_speed.setFixedWidth(col)
+        self.lbl_alang.setFixedWidth(col)
 
         self.tabs.add("clip", Section("Clip", clipw, extra=self.lbl_len))
         self.tabs.add("out", Section("Output", outw))
@@ -5457,6 +5484,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.set_shown("volume", mode != "gif")     # GIFs have no sound
         self.tabs.set_shown("subs", mode != "mp3")       # audio has no picture for subtitles
         self._fit_stack(self.stack)
+        self.alang_row.setVisible(self.cb_alang.count() > 1 and mode != "gif")
         self._refresh_ext()
         self._update_clip_info()
         if self.canvas is not None:
@@ -5528,6 +5556,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._req += 1
         req = self._req
         self.info, self.info_url = {}, ""
+        self._fill_alangs({})
         self.slider.hide()
         self.btn_thumb.hide()
         self.btn_live.hide()
@@ -5614,6 +5643,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if req != self._req:
             return
         self.info, self.info_url = info, url
+        self._fill_alangs(info)
         dur = info.get("duration")
         badge = fmt_ts(dur) if dur else ""
         self.thumb.set_image(data, badge)
@@ -5633,7 +5663,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._update_clip_info()
         self._set_button_text()
         ch = info.get("chapters") or []
-        self.btn_chapters.setText(f"≡  Chapters ({len(ch)})")
+        self.btn_chapters.setText(f"Chapters → clips ({len(ch)})")
         self.btn_chapters.setVisible(len(ch) > 1)
         self._fill_subs(info.get("subs") or [])
         self._frame_info()
@@ -5871,8 +5901,44 @@ class MainWindow(QtWidgets.QMainWindow):
         return q if q == "auto" else int(q)
 
     def _cur_stream(self):
-        sts = self.info.get("streams") or {}
+        sts = (self.info.get("streams_lang") or {}).get(self._alang_code) or self.info.get("streams") or {}
         return sts.get(self._stream_q()) or sts.get("auto") or self.info.get("stream")
+
+    def _pv_key(self, url=None):
+        """Key of a preview copy: the link, plus the audio language for videos with several."""
+        url = url if url is not None else self.info_url
+        return f"{url}|{self._alang_code}" if self._alang_code else url
+
+    def _fill_alangs(self, info):
+        """Videos with dubbed sound tracks: the language list (original first). Others: no row, no choice."""
+        langs = [] if info.get("local") else list(info.get("alangs") or [])
+        names = [lang_name(d["code"]) for d in langs]
+        self.cb_alang.blockSignals(True)
+        self.cb_alang.clear()
+        for d, n in zip(langs, names):
+            if names.count(n) > 1:
+                n += f" ({d['code']})"
+            kind = ("original" if d.get("original") else "audio description" if d.get("desc")
+                    else "dubbed" if d.get("dub") else "")
+            self.cb_alang.addItem(f"{n} – {kind}" if kind else n, d["code"])
+        self.cb_alang.setCurrentIndex(0 if langs else -1)
+        self.cb_alang.blockSignals(False)
+        self._alang_code = langs[0]["code"] if langs else None
+        AUDIO_LANG["code"] = self._alang_code
+        self.alang_row.setVisible(len(langs) > 1 and self.seg.value() != "gif")
+        if langs:
+            self._on_log("Audio languages: " + ", ".join(self.cb_alang.itemText(i) for i in range(self.cb_alang.count())))
+
+    def _alang_changed(self, _i):
+        code = self.cb_alang.currentData()
+        if not code or code == self._alang_code:
+            return
+        self._alang_code = code
+        AUDIO_LANG["code"] = code
+        self._set_button_text()
+        # the preview plays the new language right away, from the same spot
+        if self._pv_kind in ("stream", "copy") and self._is_info_current() and not self.info.get("local"):
+            self._switch_preview("stream" if self._pv_kind == "stream" else "download")
 
     def _pv_src_menu(self):
         """Click on 'streaming from YouTube' / 'preview copy': switch the preview right here."""
@@ -5970,14 +6036,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._stop_playback()
         self._resume_at = pos
         url = self.info_url
+        key = self._pv_key(url)
         if mode == "stream" and self._can_stream(url):
             self._start_stream()
-        elif url in self._pv_cache and Path(self._pv_cache[url]).exists():
-            self._load_player(self._pv_cache[url], True, kind="copy")
+        elif key in self._pv_cache and Path(self._pv_cache[key]).exists():
+            self._load_player(self._pv_cache[key], True, kind="copy")
         else:
-            kept = find_preview(self.info)
+            kept = find_preview(self.info, lang=self._alang_code)
             if kept is not None:
-                self._pv_cache[url] = str(kept)
+                self._pv_cache[key] = str(kept)
                 self._load_player(str(kept), True, kind="copy")
             else:
                 self._load_preview()
@@ -5994,12 +6061,13 @@ class MainWindow(QtWidgets.QMainWindow):
         if info.get("local"):
             self._load_player(info["local"], bool(info.get("has_video")), kind="file")
             return
-        if url in self._pv_cache and Path(self._pv_cache[url]).exists():
-            self._load_player(self._pv_cache[url], True, kind="copy")
+        key = self._pv_key(url)
+        if key in self._pv_cache and Path(self._pv_cache[key]).exists():
+            self._load_player(self._pv_cache[key], True, kind="copy")
             return
-        kept = find_preview(info)
+        kept = find_preview(info, lang=self._alang_code)
         if kept is not None:              # copy from an earlier time (Settings → keep the small copies)
-            self._pv_cache[url] = str(kept)
+            self._pv_cache[key] = str(kept)
             self._load_player(str(kept), True, kind="copy")
             return
         auto = self.cfg.get("auto_preview", True)
@@ -6051,10 +6119,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.vview.show_video(False)
         self.transport.hide()
         root = preview_dir()
-        outdir = root / f".dl_{req}"
+        lang = self._alang_code
+        key = self._pv_key(url)
+        tag = re.sub(r"[^\w-]+", "", lang or "") or "x"
+        outdir = root / f".dl_{req}_{tag}"
         ffmpeg = self.ffmpeg
         dur = self.info.get("duration") if self._is_info_current() else None
-        name = preview_name({**self.info, "duration": dur}) if self._is_info_current() else f"video [p{req}] preview 360p"
+        name = preview_name({**self.info, "duration": dur}, lang) if self._is_info_current() \
+            else f"video [p{req}] preview 360p"
 
         def em(kind, val=None):
             if kind == "progress" and val is not None:
@@ -6063,7 +6135,7 @@ class MainWindow(QtWidgets.QMainWindow):
         def work():
             try:
                 self.update_done.wait()
-                tmp = preview_video(url, outdir, ffmpeg=ffmpeg, emit=em, duration=dur)
+                tmp = preview_video(url, outdir, ffmpeg=ffmpeg, emit=em, duration=dur, lang=lang or "")
                 path = root / (name + tmp.suffix)
                 try:
                     os.replace(tmp, path)
@@ -6071,7 +6143,7 @@ class MainWindow(QtWidgets.QMainWindow):
                     path = tmp
                 else:
                     shutil.rmtree(outdir, ignore_errors=True)
-                self.emit("pv_ready", (req, url, str(path)))
+                self.emit("pv_ready", (req, key, str(path)))
             except Exception as ex:  # noqa: BLE001
                 shutil.rmtree(outdir, ignore_errors=True)
                 self.emit("pv_err", (req, clean_error(ex)))
@@ -6083,9 +6155,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self.thumb.set_overlay(f"Loading video preview … {pct:.0f} %", pct / 100)
 
     def _on_pv_ready(self, val):
-        req, url, path = val
-        self._pv_cache[url] = path
-        if req == self._req:
+        req, key, path = val
+        self._pv_cache[key] = path
+        if req == self._req and key == self._pv_key():      # (another language may have been picked meanwhile)
             self._load_player(path, True, kind="copy")
 
     def _on_pv_err(self, val):

@@ -18,13 +18,13 @@ def preview_mb(duration) -> int:
     return max(1, round(float(duration or 0) / 60 * per_min))
 
 
-def preview_video(url, outdir, *, ffmpeg, emit, duration=None) -> Path:
+def preview_video(url, outdir, *, ffmpeg, emit, duration=None, lang="") -> Path:
     """Small (≤360p, long videos less) copy of a YouTube video for the built-in player. H.264/AAC is preferred
     (plays everywhere); yt-dlp does the downloading, so it works wherever downloads work."""
     h = preview_height(duration)
     opts = _base_opts(outdir, "", False, emit, name="preview")
     opts.update({
-        "format": f"bv*[height<={h}]+ba/b[height<={h}]/wv*+wa/w",
+        "format": with_lang(f"bv*[height<={h}]+ba/b[height<={h}]/wv*+wa/w", lang or ""),
         "format_sort": [f"res:{h}", "vcodec:h264", "acodec:aac", "+size"],
         "merge_output_format": "mp4/mkv",
         "overwrites": True,
@@ -45,10 +45,17 @@ def preview_dir() -> Path:
     return Path(PATHS["preview"])
 
 
-def preview_name(info) -> str:
+def _pv_id(info, lang=None) -> str:
+    """Id in the file name of a preview copy – videos with several audio languages get the language added."""
+    vid = re.sub(r"[^\w-]+", "", str(info.get("id") or ""))
+    lg = re.sub(r"[^\w-]+", "", str(lang or ""))
+    return f"{vid}-{lg}" if vid and lg else vid
+
+
+def preview_name(info, lang=None) -> str:
     """'<title> [<id>] preview 360p' – readable, and the app finds it again by the id."""
     title = safe_name(info.get("title") or "video")[:80].strip() or "video"
-    vid = re.sub(r"[^\w-]+", "", str(info.get("id") or "")) or "x"
+    vid = _pv_id(info, lang) or "x"
     return f"{title} [{vid}] preview {preview_height(info.get('duration'))}p"
 
 
@@ -60,8 +67,8 @@ def preview_files(root=None) -> list:
         return []
 
 
-def find_preview(info, root=None):
-    vid = re.sub(r"[^\w-]+", "", str(info.get("id") or ""))
+def find_preview(info, root=None, lang=None):
+    vid = _pv_id(info, lang)
     if not vid:
         return None
     for f in preview_files(root):

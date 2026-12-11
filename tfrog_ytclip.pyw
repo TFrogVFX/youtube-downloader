@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 APP = "YouTube Downloader"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 UPDATE_REPO = "TFrogVFX/youtube-downloader"   # "Update app" loads the newest version from this GitHub repo
 UPDATE_BASE = f"https://raw.githubusercontent.com/{UPDATE_REPO}/main/"
 APP_ID = "tfrog.YouTubeDownloader"  # Windows AppUserModelID (own taskbar entry)
@@ -658,6 +658,47 @@ def make_ranges(start, end, on_section=None):
     return ranges
 
 
+AUDIO_LANG: dict = {"code": None}   # audio language picked for the current video (YouTube dubs); None = not needed
+
+
+def audio_langs(info) -> list[dict]:
+    """The audio languages of a video – YouTube has videos with dubbed / auto-dubbed sound tracks. Original first,
+    then YouTube's default, then the rest. Empty if there is only one language (nothing to choose)."""
+    seen: dict = {}
+    for f in info.get("formats") or []:
+        if f.get("acodec") in (None, "none") or not f.get("language"):
+            continue
+        code = str(f["language"])
+        pref = f.get("language_preference")
+        pref = pref if isinstance(pref, (int, float)) else -1
+        note = str(f.get("format_note") or "").lower()
+        d = seen.setdefault(code, {"code": code, "pref": pref, "dub": False, "desc": code.endswith("-desc")})
+        d["pref"] = max(d["pref"], pref)
+        d["dub"] = d["dub"] or "dub" in note
+    out = sorted(seen.values(), key=lambda d: (-d["pref"], d["code"]))
+    for d in out:
+        d["original"] = d["pref"] >= 10          # yt-dlp: 10 = original track, 5 = YouTube's default for you
+    return out if len(out) > 1 else []
+
+
+def with_lang(fmt: str, code=None) -> str:
+    """The format choice with the picked audio language first; the plain choice stays as the fallback."""
+    code = AUDIO_LANG.get("code") if code is None else code
+    if not code or not re.fullmatch(r"[\w-]+", str(code)):
+        return fmt
+    tag = f"[language={code}]"
+    alts = []
+    for alt in fmt.split("/"):
+        if "+" in alt:
+            v, a = alt.split("+", 1)
+            # picture-only file: one with sound already carries YouTube's default language
+            v = re.sub(r"^([bw])v\*", r"\1v", v)
+            alts.append(f"{v}+{a}{tag}")
+        elif alt.startswith(("ba", "wa")):
+            alts.append(alt + tag)
+    return "/".join(alts + [fmt]) if alts else fmt
+
+
 def format_sort(height, prefer_h264: bool = True) -> list[str]:
     # best resolution <= limit (else the next larger one); at equal resolution prefer H.264/AAC
     # -> the YouTube file can often be used 1:1 without re-encoding
@@ -854,7 +895,7 @@ def download(url, start, end, height, encoder, size, target_mb, outdir, *,
     encoder = check_encoder(encoder, ffmpeg, emit, codec)
     opts = _base_opts(outdir, _suffix(start, end), section, emit, name=name)
     opts.update({
-        "format": "bv*+ba/b",
+        "format": with_lang("bv*+ba/b"),
         "format_sort": format_sort(height, codec == "h264"),
         "merge_output_format": "mp4/mkv" if codec == "h264" else "mkv",
     })
@@ -910,7 +951,7 @@ def _full_then_cut_video(url, start, end, height, encoder, size, target_mb, outd
     tmpdir.mkdir(parents=True, exist_ok=True)
     try:
         opts = _base_opts(tmpdir, "", False, emit)
-        opts.update({"format": "bv*+ba/b", "format_sort": format_sort(height, codec == "h264"),
+        opts.update({"format": with_lang("bv*+ba/b"), "format_sort": format_sort(height, codec == "h264"),
                      "merge_output_format": "mkv"})
         if ffmpeg:
             opts["ffmpeg_location"] = ffmpeg
@@ -949,7 +990,7 @@ def download_mp3(url, start, end, kbps, outdir, *, ffmpeg, ffprobe, emit, extra_
         pps += [{"key": "FFmpegMetadata", "add_metadata": True}, {"key": "EmbedThumbnail"}]
     opts.update({
         # M4A: take YouTube's AAC stream -> copied without re-encoding
-        "format": "ba[ext=m4a]/ba/b" if afmt == "m4a" else "ba/b",
+        "format": with_lang("ba[ext=m4a]/ba/b" if afmt == "m4a" else "ba/b"),
         "writethumbnail": cover,
         "postprocessors": pps,
     })
@@ -1304,6 +1345,7 @@ def fetch_info(url: str) -> dict:
     entries = info.get("entries")
     vids = [f for f in info.get("formats") or [] if f.get("vcodec") not in (None, "none") and f.get("height")]
     best = max(vids, key=lambda f: (f.get("height") or 0, f.get("width") or 0), default=None)
+    langs = audio_langs(info) if entries is None else []
     return {
         "id": info.get("id") or "",
         "site": info.get("extractor_key") or info.get("extractor") or "",
@@ -1324,6 +1366,8 @@ def fetch_info(url: str) -> dict:
                     if f.get("acodec") not in (None, "none") and f.get("vcodec") in (None, "none")), default=0) or None,
         "stream": pick_streams(info) if entries is None else None,
         "streams": stream_choices(info) if entries is None else {},
+        "alangs": langs,
+        "streams_lang": {d["code"]: stream_choices(info, d["code"]) for d in langs},
     }
 
 
@@ -1394,13 +1438,13 @@ def preview_mb(duration) -> int:
     return max(1, round(float(duration or 0) / 60 * per_min))
 
 
-def preview_video(url, outdir, *, ffmpeg, emit, duration=None) -> Path:
+def preview_video(url, outdir, *, ffmpeg, emit, duration=None, lang="") -> Path:
     """Small (≤360p, long videos less) copy of a YouTube video for the built-in player. H.264/AAC is preferred
     (plays everywhere); yt-dlp does the downloading, so it works wherever downloads work."""
     h = preview_height(duration)
     opts = _base_opts(outdir, "", False, emit, name="preview")
     opts.update({
-        "format": f"bv*[height<={h}]+ba/b[height<={h}]/wv*+wa/w",
+        "format": with_lang(f"bv*[height<={h}]+ba/b[height<={h}]/wv*+wa/w", lang or ""),
         "format_sort": [f"res:{h}", "vcodec:h264", "acodec:aac", "+size"],
         "merge_output_format": "mp4/mkv",
         "overwrites": True,
@@ -1421,10 +1465,17 @@ def preview_dir() -> Path:
     return Path(PATHS["preview"])
 
 
-def preview_name(info) -> str:
+def _pv_id(info, lang=None) -> str:
+    """Id in the file name of a preview copy – videos with several audio languages get the language added."""
+    vid = re.sub(r"[^\w-]+", "", str(info.get("id") or ""))
+    lg = re.sub(r"[^\w-]+", "", str(lang or ""))
+    return f"{vid}-{lg}" if vid and lg else vid
+
+
+def preview_name(info, lang=None) -> str:
     """'<title> [<id>] preview 360p' – readable, and the app finds it again by the id."""
     title = safe_name(info.get("title") or "video")[:80].strip() or "video"
-    vid = re.sub(r"[^\w-]+", "", str(info.get("id") or "")) or "x"
+    vid = _pv_id(info, lang) or "x"
     return f"{title} [{vid}] preview {preview_height(info.get('duration'))}p"
 
 
@@ -1436,8 +1487,8 @@ def preview_files(root=None) -> list:
         return []
 
 
-def find_preview(info, root=None):
-    vid = re.sub(r"[^\w-]+", "", str(info.get("id") or ""))
+def find_preview(info, root=None, lang=None):
+    vid = _pv_id(info, lang)
     if not vid:
         return None
     for f in preview_files(root):
@@ -1790,14 +1841,15 @@ def _stream_fmt(f, info) -> dict:
 STREAM_QUALITIES = (360, 480, 720, 1080)
 
 
-def stream_choices(info) -> dict:
-    """The preview stream in a few qualities: {'auto': …, 360: …, 720: …} (only heights the video really has)."""
-    out = {"auto": pick_streams(info)}
+def stream_choices(info, lang=None) -> dict:
+    """The preview stream in a few qualities: {'auto': …, 360: …, 720: …} (only heights the video really has).
+    lang: the audio language (videos with dubbed sound tracks)."""
+    out = {"auto": pick_streams(info, lang=lang)}
     if not out["auto"]:
         return out
     seen = set()
     for q in STREAM_QUALITIES:
-        st = pick_streams(info, q)
+        st = pick_streams(info, q, lang=lang)
         h = st and st["video"].get("height")
         if st and h and h not in seen and min(h, 9999) <= q:
             seen.add(h)
@@ -1805,10 +1857,11 @@ def stream_choices(info) -> dict:
     return out
 
 
-def pick_streams(info, target=None) -> dict | None:
+def pick_streams(info, target=None, lang=None) -> dict | None:
     """Plain HTTP files of the video for the player: one with picture + sound if there is one (≤720p),
     else a picture-only file (around 480p, H.264 preferred) plus a sound-only file. With `target` (a height):
-    the picture closest to it (not above), with a separate sound file if needed."""
+    the picture closest to it (not above), with a separate sound file if needed. With `lang`: the sound in that
+    language (files with picture + sound carry YouTube's default language, so they are skipped then)."""
     fmts = [f for f in info.get("formats") or []
             if f.get("url") and str(f.get("protocol") or "") in ("http", "https")
             and not f.get("fragments") and f.get("ext") in ("mp4", "webm", "m4a")]
@@ -1823,6 +1876,12 @@ def pick_streams(info, target=None) -> dict | None:
         w, h = f.get("width") or 0, f.get("height") or 0
         return min(w, h) if w and h else h
 
+    def pick_audio(auds):
+        if lang:
+            auds = [f for f in auds if f.get("language") == lang] or auds
+        return min(auds, key=lambda f: (0 if f.get("ext") == "m4a" else 1, abs((f.get("abr") or 128) - 128))) \
+            if auds else None
+
     def vrank(f):
         h = short(f)
         return (abs(min(h, 720) - 480) if h else 9999, 0 if str(f.get("vcodec") or "").startswith("avc") else 1,
@@ -1834,14 +1893,14 @@ def pick_streams(info, target=None) -> dict | None:
             return None
         top = max(short(f) for f in vids)
         cands = [f for f in vids if short(f) == top]
-        v = min(cands, key=lambda f: (0 if has_a(f) else 1, 0 if str(f.get("vcodec") or "").startswith("avc") else 1,
-                                      f.get("tbr") or 0))
-        if has_a(v):
-            return {"video": _stream_fmt(v, info), "audio": None, "fps": v.get("fps")}
+        v = min(cands, key=lambda f: ((1 if has_a(f) else 0) if lang else (0 if has_a(f) else 1),
+                                      0 if str(f.get("vcodec") or "").startswith("avc") else 1, f.get("tbr") or 0))
         auds = [f for f in fmts if has_a(f) and not has_v(f)]
-        a = min(auds, key=lambda f: (0 if f.get("ext") == "m4a" else 1, abs((f.get("abr") or 128) - 128))) if auds else None
+        if has_a(v) and not (lang and auds):
+            return {"video": _stream_fmt(v, info), "audio": None, "fps": v.get("fps")}
+        a = pick_audio(auds)
         return {"video": _stream_fmt(v, info), "audio": _stream_fmt(a, info) if a else None, "fps": v.get("fps")}
-    both = [f for f in fmts if has_v(f) and has_a(f) and short(f) <= 720]
+    both = [] if lang else [f for f in fmts if has_v(f) and has_a(f) and short(f) <= 720]
     if both:
         best = min(both, key=vrank)
         return {"video": _stream_fmt(best, info), "audio": None, "fps": best.get("fps")}
@@ -1854,7 +1913,7 @@ def pick_streams(info, target=None) -> dict | None:
         best = min(big, key=lambda f: (short(f) or 9999, f.get("tbr") or 0))
         return {"video": _stream_fmt(best, info), "audio": None, "fps": best.get("fps")}
     v = min(vids, key=vrank)
-    a = min(auds, key=lambda f: (0 if f.get("ext") == "m4a" else 1, abs((f.get("abr") or 128) - 128))) if auds else None
+    a = pick_audio(auds)
     return {"video": _stream_fmt(v, info), "audio": _stream_fmt(a, info) if a else None, "fps": v.get("fps")}
 
 
@@ -6470,6 +6529,15 @@ class PathLabel(QtWidgets.QLabel):
         self.setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideMiddle, max(40, self.width())))
 
 
+def lang_name(code: str) -> str:
+    """'de' -> 'German', 'en-US' -> 'English' (the code itself if Qt doesn't know it)."""
+    base = str(code or "").replace("-desc", "")
+    loc = QtCore.QLocale(base.replace("-", "_"))
+    if loc.language() in (QtCore.QLocale.Language.C, QtCore.QLocale.Language.AnyLanguage):
+        return base or "?"
+    return QtCore.QLocale.languageToString(loc.language())
+
+
 class FitStack(QtWidgets.QWidget):
     """Pages on top of each other, only the current one is shown – and only its height counts
     (a QStackedWidget is as high as its biggest page, that left a gap under the short Audio and GIF settings)."""
@@ -8144,6 +8212,23 @@ class MainWindow(QtWidgets.QMainWindow):
         self.stack.addWidget(self._page_audio())
         self.stack.addWidget(self._page_gif())
         ov.addWidget(self.stack)
+        self._alang_code = None
+        self.alang_row = QtWidgets.QWidget()
+        alr = QtWidgets.QHBoxLayout(self.alang_row)
+        alr.setContentsMargins(0, 0, 0, 0)
+        alr.setSpacing(12)
+        h_lang = ("This video has its sound in several languages (YouTube dubs some videos, also automatically). "
+                  "Original = the language the video was made in. The preview plays the language you pick.")
+        self.lbl_alang = self._field("Language", "Audio language", h_lang)
+        self.cb_alang = QtWidgets.QComboBox()
+        self.cb_alang.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_alang.setMinimumContentsLength(6)
+        tip(self.cb_alang, "Audio language", h_lang)
+        self.cb_alang.currentIndexChanged.connect(self._alang_changed)
+        alr.addWidget(self.lbl_alang)
+        alr.addWidget(self.cb_alang, 1)
+        self.alang_row.hide()
+        ov.addWidget(self.alang_row)
         sr = QtWidgets.QHBoxLayout()
         sr.setSpacing(12)
         h_speed = ("Makes the saved file faster or slower (picture and sound; the voice keeps its pitch). The preview "
@@ -8168,6 +8253,7 @@ class MainWindow(QtWidgets.QMainWindow):
             if isinstance(g_, QtWidgets.QGridLayout):
                 g_.setColumnMinimumWidth(0, col)
         self.lbl_speed.setFixedWidth(col)
+        self.lbl_alang.setFixedWidth(col)
 
         self.tabs.add("clip", Section("Clip", clipw, extra=self.lbl_len))
         self.tabs.add("out", Section("Output", outw))
@@ -9895,6 +9981,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.set_shown("volume", mode != "gif")     # GIFs have no sound
         self.tabs.set_shown("subs", mode != "mp3")       # audio has no picture for subtitles
         self._fit_stack(self.stack)
+        self.alang_row.setVisible(self.cb_alang.count() > 1 and mode != "gif")
         self._refresh_ext()
         self._update_clip_info()
         if self.canvas is not None:
@@ -9966,6 +10053,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._req += 1
         req = self._req
         self.info, self.info_url = {}, ""
+        self._fill_alangs({})
         self.slider.hide()
         self.btn_thumb.hide()
         self.btn_live.hide()
@@ -10052,6 +10140,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if req != self._req:
             return
         self.info, self.info_url = info, url
+        self._fill_alangs(info)
         dur = info.get("duration")
         badge = fmt_ts(dur) if dur else ""
         self.thumb.set_image(data, badge)
@@ -10071,7 +10160,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._update_clip_info()
         self._set_button_text()
         ch = info.get("chapters") or []
-        self.btn_chapters.setText(f"≡  Chapters ({len(ch)})")
+        self.btn_chapters.setText(f"Chapters → clips ({len(ch)})")
         self.btn_chapters.setVisible(len(ch) > 1)
         self._fill_subs(info.get("subs") or [])
         self._frame_info()
@@ -10309,8 +10398,44 @@ class MainWindow(QtWidgets.QMainWindow):
         return q if q == "auto" else int(q)
 
     def _cur_stream(self):
-        sts = self.info.get("streams") or {}
+        sts = (self.info.get("streams_lang") or {}).get(self._alang_code) or self.info.get("streams") or {}
         return sts.get(self._stream_q()) or sts.get("auto") or self.info.get("stream")
+
+    def _pv_key(self, url=None):
+        """Key of a preview copy: the link, plus the audio language for videos with several."""
+        url = url if url is not None else self.info_url
+        return f"{url}|{self._alang_code}" if self._alang_code else url
+
+    def _fill_alangs(self, info):
+        """Videos with dubbed sound tracks: the language list (original first). Others: no row, no choice."""
+        langs = [] if info.get("local") else list(info.get("alangs") or [])
+        names = [lang_name(d["code"]) for d in langs]
+        self.cb_alang.blockSignals(True)
+        self.cb_alang.clear()
+        for d, n in zip(langs, names):
+            if names.count(n) > 1:
+                n += f" ({d['code']})"
+            kind = ("original" if d.get("original") else "audio description" if d.get("desc")
+                    else "dubbed" if d.get("dub") else "")
+            self.cb_alang.addItem(f"{n} – {kind}" if kind else n, d["code"])
+        self.cb_alang.setCurrentIndex(0 if langs else -1)
+        self.cb_alang.blockSignals(False)
+        self._alang_code = langs[0]["code"] if langs else None
+        AUDIO_LANG["code"] = self._alang_code
+        self.alang_row.setVisible(len(langs) > 1 and self.seg.value() != "gif")
+        if langs:
+            self._on_log("Audio languages: " + ", ".join(self.cb_alang.itemText(i) for i in range(self.cb_alang.count())))
+
+    def _alang_changed(self, _i):
+        code = self.cb_alang.currentData()
+        if not code or code == self._alang_code:
+            return
+        self._alang_code = code
+        AUDIO_LANG["code"] = code
+        self._set_button_text()
+        # the preview plays the new language right away, from the same spot
+        if self._pv_kind in ("stream", "copy") and self._is_info_current() and not self.info.get("local"):
+            self._switch_preview("stream" if self._pv_kind == "stream" else "download")
 
     def _pv_src_menu(self):
         """Click on 'streaming from YouTube' / 'preview copy': switch the preview right here."""
@@ -10408,14 +10533,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._stop_playback()
         self._resume_at = pos
         url = self.info_url
+        key = self._pv_key(url)
         if mode == "stream" and self._can_stream(url):
             self._start_stream()
-        elif url in self._pv_cache and Path(self._pv_cache[url]).exists():
-            self._load_player(self._pv_cache[url], True, kind="copy")
+        elif key in self._pv_cache and Path(self._pv_cache[key]).exists():
+            self._load_player(self._pv_cache[key], True, kind="copy")
         else:
-            kept = find_preview(self.info)
+            kept = find_preview(self.info, lang=self._alang_code)
             if kept is not None:
-                self._pv_cache[url] = str(kept)
+                self._pv_cache[key] = str(kept)
                 self._load_player(str(kept), True, kind="copy")
             else:
                 self._load_preview()
@@ -10432,12 +10558,13 @@ class MainWindow(QtWidgets.QMainWindow):
         if info.get("local"):
             self._load_player(info["local"], bool(info.get("has_video")), kind="file")
             return
-        if url in self._pv_cache and Path(self._pv_cache[url]).exists():
-            self._load_player(self._pv_cache[url], True, kind="copy")
+        key = self._pv_key(url)
+        if key in self._pv_cache and Path(self._pv_cache[key]).exists():
+            self._load_player(self._pv_cache[key], True, kind="copy")
             return
-        kept = find_preview(info)
+        kept = find_preview(info, lang=self._alang_code)
         if kept is not None:              # copy from an earlier time (Settings → keep the small copies)
-            self._pv_cache[url] = str(kept)
+            self._pv_cache[key] = str(kept)
             self._load_player(str(kept), True, kind="copy")
             return
         auto = self.cfg.get("auto_preview", True)
@@ -10489,10 +10616,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.vview.show_video(False)
         self.transport.hide()
         root = preview_dir()
-        outdir = root / f".dl_{req}"
+        lang = self._alang_code
+        key = self._pv_key(url)
+        tag = re.sub(r"[^\w-]+", "", lang or "") or "x"
+        outdir = root / f".dl_{req}_{tag}"
         ffmpeg = self.ffmpeg
         dur = self.info.get("duration") if self._is_info_current() else None
-        name = preview_name({**self.info, "duration": dur}) if self._is_info_current() else f"video [p{req}] preview 360p"
+        name = preview_name({**self.info, "duration": dur}, lang) if self._is_info_current() \
+            else f"video [p{req}] preview 360p"
 
         def em(kind, val=None):
             if kind == "progress" and val is not None:
@@ -10501,7 +10632,7 @@ class MainWindow(QtWidgets.QMainWindow):
         def work():
             try:
                 self.update_done.wait()
-                tmp = preview_video(url, outdir, ffmpeg=ffmpeg, emit=em, duration=dur)
+                tmp = preview_video(url, outdir, ffmpeg=ffmpeg, emit=em, duration=dur, lang=lang or "")
                 path = root / (name + tmp.suffix)
                 try:
                     os.replace(tmp, path)
@@ -10509,7 +10640,7 @@ class MainWindow(QtWidgets.QMainWindow):
                     path = tmp
                 else:
                     shutil.rmtree(outdir, ignore_errors=True)
-                self.emit("pv_ready", (req, url, str(path)))
+                self.emit("pv_ready", (req, key, str(path)))
             except Exception as ex:  # noqa: BLE001
                 shutil.rmtree(outdir, ignore_errors=True)
                 self.emit("pv_err", (req, clean_error(ex)))
@@ -10521,9 +10652,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self.thumb.set_overlay(f"Loading video preview … {pct:.0f} %", pct / 100)
 
     def _on_pv_ready(self, val):
-        req, url, path = val
-        self._pv_cache[url] = path
-        if req == self._req:
+        req, key, path = val
+        self._pv_cache[key] = path
+        if req == self._req and key == self._pv_key():      # (another language may have been picked meanwhile)
             self._load_player(path, True, kind="copy")
 
     def _on_pv_err(self, val):

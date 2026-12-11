@@ -40,14 +40,15 @@ def _stream_fmt(f, info) -> dict:
 STREAM_QUALITIES = (360, 480, 720, 1080)
 
 
-def stream_choices(info) -> dict:
-    """The preview stream in a few qualities: {'auto': …, 360: …, 720: …} (only heights the video really has)."""
-    out = {"auto": pick_streams(info)}
+def stream_choices(info, lang=None) -> dict:
+    """The preview stream in a few qualities: {'auto': …, 360: …, 720: …} (only heights the video really has).
+    lang: the audio language (videos with dubbed sound tracks)."""
+    out = {"auto": pick_streams(info, lang=lang)}
     if not out["auto"]:
         return out
     seen = set()
     for q in STREAM_QUALITIES:
-        st = pick_streams(info, q)
+        st = pick_streams(info, q, lang=lang)
         h = st and st["video"].get("height")
         if st and h and h not in seen and min(h, 9999) <= q:
             seen.add(h)
@@ -55,10 +56,11 @@ def stream_choices(info) -> dict:
     return out
 
 
-def pick_streams(info, target=None) -> dict | None:
+def pick_streams(info, target=None, lang=None) -> dict | None:
     """Plain HTTP files of the video for the player: one with picture + sound if there is one (≤720p),
     else a picture-only file (around 480p, H.264 preferred) plus a sound-only file. With `target` (a height):
-    the picture closest to it (not above), with a separate sound file if needed."""
+    the picture closest to it (not above), with a separate sound file if needed. With `lang`: the sound in that
+    language (files with picture + sound carry YouTube's default language, so they are skipped then)."""
     fmts = [f for f in info.get("formats") or []
             if f.get("url") and str(f.get("protocol") or "") in ("http", "https")
             and not f.get("fragments") and f.get("ext") in ("mp4", "webm", "m4a")]
@@ -73,6 +75,12 @@ def pick_streams(info, target=None) -> dict | None:
         w, h = f.get("width") or 0, f.get("height") or 0
         return min(w, h) if w and h else h
 
+    def pick_audio(auds):
+        if lang:
+            auds = [f for f in auds if f.get("language") == lang] or auds
+        return min(auds, key=lambda f: (0 if f.get("ext") == "m4a" else 1, abs((f.get("abr") or 128) - 128))) \
+            if auds else None
+
     def vrank(f):
         h = short(f)
         return (abs(min(h, 720) - 480) if h else 9999, 0 if str(f.get("vcodec") or "").startswith("avc") else 1,
@@ -84,14 +92,14 @@ def pick_streams(info, target=None) -> dict | None:
             return None
         top = max(short(f) for f in vids)
         cands = [f for f in vids if short(f) == top]
-        v = min(cands, key=lambda f: (0 if has_a(f) else 1, 0 if str(f.get("vcodec") or "").startswith("avc") else 1,
-                                      f.get("tbr") or 0))
-        if has_a(v):
-            return {"video": _stream_fmt(v, info), "audio": None, "fps": v.get("fps")}
+        v = min(cands, key=lambda f: ((1 if has_a(f) else 0) if lang else (0 if has_a(f) else 1),
+                                      0 if str(f.get("vcodec") or "").startswith("avc") else 1, f.get("tbr") or 0))
         auds = [f for f in fmts if has_a(f) and not has_v(f)]
-        a = min(auds, key=lambda f: (0 if f.get("ext") == "m4a" else 1, abs((f.get("abr") or 128) - 128))) if auds else None
+        if has_a(v) and not (lang and auds):
+            return {"video": _stream_fmt(v, info), "audio": None, "fps": v.get("fps")}
+        a = pick_audio(auds)
         return {"video": _stream_fmt(v, info), "audio": _stream_fmt(a, info) if a else None, "fps": v.get("fps")}
-    both = [f for f in fmts if has_v(f) and has_a(f) and short(f) <= 720]
+    both = [] if lang else [f for f in fmts if has_v(f) and has_a(f) and short(f) <= 720]
     if both:
         best = min(both, key=vrank)
         return {"video": _stream_fmt(best, info), "audio": None, "fps": best.get("fps")}
@@ -104,7 +112,7 @@ def pick_streams(info, target=None) -> dict | None:
         best = min(big, key=lambda f: (short(f) or 9999, f.get("tbr") or 0))
         return {"video": _stream_fmt(best, info), "audio": None, "fps": best.get("fps")}
     v = min(vids, key=vrank)
-    a = min(auds, key=lambda f: (0 if f.get("ext") == "m4a" else 1, abs((f.get("abr") or 128) - 128))) if auds else None
+    a = pick_audio(auds)
     return {"video": _stream_fmt(v, info), "audio": _stream_fmt(a, info) if a else None, "fps": v.get("fps")}
 
 

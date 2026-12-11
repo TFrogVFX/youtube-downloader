@@ -440,6 +440,47 @@ def make_ranges(start, end, on_section=None):
     return ranges
 
 
+AUDIO_LANG: dict = {"code": None}   # audio language picked for the current video (YouTube dubs); None = not needed
+
+
+def audio_langs(info) -> list[dict]:
+    """The audio languages of a video – YouTube has videos with dubbed / auto-dubbed sound tracks. Original first,
+    then YouTube's default, then the rest. Empty if there is only one language (nothing to choose)."""
+    seen: dict = {}
+    for f in info.get("formats") or []:
+        if f.get("acodec") in (None, "none") or not f.get("language"):
+            continue
+        code = str(f["language"])
+        pref = f.get("language_preference")
+        pref = pref if isinstance(pref, (int, float)) else -1
+        note = str(f.get("format_note") or "").lower()
+        d = seen.setdefault(code, {"code": code, "pref": pref, "dub": False, "desc": code.endswith("-desc")})
+        d["pref"] = max(d["pref"], pref)
+        d["dub"] = d["dub"] or "dub" in note
+    out = sorted(seen.values(), key=lambda d: (-d["pref"], d["code"]))
+    for d in out:
+        d["original"] = d["pref"] >= 10          # yt-dlp: 10 = original track, 5 = YouTube's default for you
+    return out if len(out) > 1 else []
+
+
+def with_lang(fmt: str, code=None) -> str:
+    """The format choice with the picked audio language first; the plain choice stays as the fallback."""
+    code = AUDIO_LANG.get("code") if code is None else code
+    if not code or not re.fullmatch(r"[\w-]+", str(code)):
+        return fmt
+    tag = f"[language={code}]"
+    alts = []
+    for alt in fmt.split("/"):
+        if "+" in alt:
+            v, a = alt.split("+", 1)
+            # picture-only file: one with sound already carries YouTube's default language
+            v = re.sub(r"^([bw])v\*", r"\1v", v)
+            alts.append(f"{v}+{a}{tag}")
+        elif alt.startswith(("ba", "wa")):
+            alts.append(alt + tag)
+    return "/".join(alts + [fmt]) if alts else fmt
+
+
 def format_sort(height, prefer_h264: bool = True) -> list[str]:
     # best resolution <= limit (else the next larger one); at equal resolution prefer H.264/AAC
     # -> the YouTube file can often be used 1:1 without re-encoding
@@ -636,7 +677,7 @@ def download(url, start, end, height, encoder, size, target_mb, outdir, *,
     encoder = check_encoder(encoder, ffmpeg, emit, codec)
     opts = _base_opts(outdir, _suffix(start, end), section, emit, name=name)
     opts.update({
-        "format": "bv*+ba/b",
+        "format": with_lang("bv*+ba/b"),
         "format_sort": format_sort(height, codec == "h264"),
         "merge_output_format": "mp4/mkv" if codec == "h264" else "mkv",
     })
@@ -692,7 +733,7 @@ def _full_then_cut_video(url, start, end, height, encoder, size, target_mb, outd
     tmpdir.mkdir(parents=True, exist_ok=True)
     try:
         opts = _base_opts(tmpdir, "", False, emit)
-        opts.update({"format": "bv*+ba/b", "format_sort": format_sort(height, codec == "h264"),
+        opts.update({"format": with_lang("bv*+ba/b"), "format_sort": format_sort(height, codec == "h264"),
                      "merge_output_format": "mkv"})
         if ffmpeg:
             opts["ffmpeg_location"] = ffmpeg
@@ -731,7 +772,7 @@ def download_mp3(url, start, end, kbps, outdir, *, ffmpeg, ffprobe, emit, extra_
         pps += [{"key": "FFmpegMetadata", "add_metadata": True}, {"key": "EmbedThumbnail"}]
     opts.update({
         # M4A: take YouTube's AAC stream -> copied without re-encoding
-        "format": "ba[ext=m4a]/ba/b" if afmt == "m4a" else "ba/b",
+        "format": with_lang("ba[ext=m4a]/ba/b" if afmt == "m4a" else "ba/b"),
         "writethumbnail": cover,
         "postprocessors": pps,
     })
@@ -1086,6 +1127,7 @@ def fetch_info(url: str) -> dict:
     entries = info.get("entries")
     vids = [f for f in info.get("formats") or [] if f.get("vcodec") not in (None, "none") and f.get("height")]
     best = max(vids, key=lambda f: (f.get("height") or 0, f.get("width") or 0), default=None)
+    langs = audio_langs(info) if entries is None else []
     return {
         "id": info.get("id") or "",
         "site": info.get("extractor_key") or info.get("extractor") or "",
@@ -1106,6 +1148,8 @@ def fetch_info(url: str) -> dict:
                     if f.get("acodec") not in (None, "none") and f.get("vcodec") in (None, "none")), default=0) or None,
         "stream": pick_streams(info) if entries is None else None,
         "streams": stream_choices(info) if entries is None else {},
+        "alangs": langs,
+        "streams_lang": {d["code"]: stream_choices(info, d["code"]) for d in langs},
     }
 
 
