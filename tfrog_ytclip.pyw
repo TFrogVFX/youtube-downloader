@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 APP = "YouTube Downloader"
-APP_VERSION = "2.9.15"
+APP_VERSION = "3.0.0"
 UPDATE_REPO = "TFrogVFX/youtube-downloader"   # "Update app" loads the newest version from this GitHub repo
 UPDATE_BASE = f"https://raw.githubusercontent.com/{UPDATE_REPO}/main/"
 APP_ID = "tfrog.YouTubeDownloader"  # Windows AppUserModelID (own taskbar entry)
@@ -198,19 +198,20 @@ LOCAL_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".ts", ".m2ts", "
               ".mpeg", ".3gp", ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus"}
 
 # ---- appearance (user can change theme + accent color in the app)
-THEMES = {
-    "Dark": dict(bg="#0d0e10", panel="#15161a", panel2="#1d1f24", field="#111216", border="#272a31",
-                 border_hi="#3a3e47", text="#ececee", muted="#8b8f99", dark=True),
+THEMES = {   # stage = neutral grey around the video (black, white or colour there would change how the picture looks)
+    "Dark": dict(bg="#1c1c1c", panel="#262626", panel2="#2f2f2f", field="#1e1e1e", border="#3a3a3a",
+                 border_hi="#4d4d4d", text="#ececec", muted="#a8a8a8", stage="#333333", dark=True),
     "Midnight": dict(bg="#0a0f1c", panel="#101829", panel2="#172036", field="#0c1323", border="#22304a",
-                     border_hi="#33456a", text="#e6ebf5", muted="#8792aa", dark=True),
-    "Light": dict(bg="#eef0f3", panel="#ffffff", panel2="#f2f3f6", field="#f7f8fa", border="#dcdfe5",
-                  border_hi="#c3c8d1", text="#16181d", muted="#6b7280", dark=False),
+                     border_hi="#33456a", text="#e6ebf5", muted="#8f9ab2", stage="#232b3b", dark=True),
+    "Light": dict(bg="#e4e4e4", panel="#f7f7f7", panel2="#ececec", field="#ffffff", border="#d2d2d2",
+                  border_hi="#b4b4b4", text="#1c1c1c", muted="#5c5c5c", stage="#b0b0b0", dark=False),
 }
-ACCENTS = [("Lime", "#c4f240"), ("Mint", "#3ddc97"), ("Cyan", "#22d3ee"), ("Blue", "#4d8bff"),
-           ("Violet", "#a78bfa"), ("Pink", "#ff5fa2"), ("Red", "#ff4d4d"), ("Orange", "#ff9f43"),
+ACCENTS = [("Blue", "#2f6fdb"), ("Graphite", "#6e7681"), ("Teal", "#17766a"), ("Orange", "#c2621f"),
+           ("Red", "#d0453f"), ("Pink", "#c4477d"), ("Violet", "#7b61d1"), ("Mint", "#3ddc97"), ("Lime", "#c4f240"),
            ("Yellow", "#ffd43b")]
 DEFAULT_THEME = "Dark"
-DEFAULT_ACCENT = "#ff4d4d"
+DEFAULT_ACCENT = "#2f6fdb"
+OLD_DEFAULT_ACCENTS = ("#c4f240", "#ff4d4d")   # earlier defaults -> moved to the new one once
 WARN_COLOR = "#f0b429"
 ERR_COLOR = "#ff6b6b"
 
@@ -4473,7 +4474,9 @@ def theme_colors(theme: str, accent: str) -> dict:
     c["accent"] = accent
     c["on_accent"] = "#0b0b0c" if _lum(accent) > 0.35 else "#ffffff"
     c["accent_hover"] = _mix(accent, "#ffffff" if c["dark"] else "#000000", 0.15)
-    c["accent_soft"] = _mix(c["panel"], accent, 0.14)
+    c["accent_soft"] = _mix(c["panel"], accent, 0.18)
+    c.setdefault("stage", _mix(c["bg"], c["text"], 0.12))
+    c["hover"] = _mix(c["panel2"], c["text"], 0.05)
     c["warn"], c["err"] = WARN_COLOR, ERR_COLOR
     return c
 
@@ -4513,114 +4516,130 @@ def build_qss(c: dict) -> str:
     return f"""
 QWidget {{ color: {c['text']}; font-size: 13px; }}
 QMainWindow, QDialog, QWidget#root {{ background: {c['bg']}; }}
-QToolTip {{ background: {c['panel2']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 5px 8px; }}
-QFrame#card {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 16px; }}
+QToolTip {{ background: {c['panel2']}; color: {c['text']}; border: 1px solid {c['border_hi']}; padding: 5px 8px; }}
+QFrame#card {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 6px; }}
+QFrame#topbar, QFrame#vbar, QFrame#tbar, QFrame#panel {{ background: {c['panel']}; border: none; }}
+QFrame#stage {{ background: {c['stage']}; border: none; }}
+QFrame#pfoot {{ background: {c['panel']}; border: none; border-top: 1px solid {c['border']}; }}
+QFrame#statusbar {{ background: {c['bg']}; border: none; }}
+QFrame#vsep {{ background: {c['border']}; border: none; min-width: 1px; max-width: 1px; }}
+QScrollArea#panelScroll, QWidget#panelBody {{ background: {c['panel']}; border: none; }}
+QPushButton#secHead {{ background: transparent; border: none; border-top: 1px solid {c['border']}; border-radius: 0;
+    padding: 0; min-height: 38px; text-align: left; }}
+QPushButton#secHead:hover {{ background: {c['hover']}; }}
+QPushButton#secHead:focus {{ background: {c['hover']}; }}
+QLabel#secTitle {{ font-weight: 600; }}
+QLabel#secTitle:disabled, QLabel#secArrow:disabled {{ color: {c['border_hi']}; }}
+QLabel#secArrow, QLabel#secSum {{ color: {c['muted']}; font-size: 12px; }}
+QLabel#secDot {{ background: {c['accent']}; border-radius: 3px; }}
 QLabel {{ background: transparent; }}
-QLabel#h1 {{ font-size: 24px; font-weight: 700; }}
+QLabel#h1 {{ font-size: 15px; font-weight: 600; }}
 QLabel#sub {{ color: {c['muted']}; }}
-QLabel#section {{ color: {c['muted']}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
+QLabel#section {{ color: {c['text']}; font-size: 13px; font-weight: 600; }}
 QLabel#muted, QLabel#field {{ color: {c['muted']}; }}
-QLabel#muted[state="ok"] {{ color: {c['accent']}; font-weight: 600; }}
-QLabel#dragchip {{ background: {c['panel2']}; border: 1px dashed {c['accent']}; border-radius: 8px;
+QLabel#muted[state="ok"] {{ color: {c['text']}; font-weight: 600; }}
+QLabel#dragchip {{ background: {c['panel2']}; border: 1px dashed {c['border_hi']}; border-radius: 4px;
     padding: 6px 10px; font-weight: 600; }}
 QLabel#stepnum {{ background: {c['accent']}; color: {c['on_accent']}; border-radius: 12px; font-weight: 700; }}
 QLabel#hint {{ color: {c['muted']}; font-size: 12px; }}
-QLabel#outinfo {{ color: {c['text']}; font-size: 12px; background: {c['panel2']}; border: 1px solid {c['border']};
-    border-radius: 9px; padding: 7px 10px; }}
+QLabel#outinfo {{ color: {c['muted']}; font-size: 12px; padding: 0; }}
 QLabel#hint[state="warn"] {{ color: {c['warn']}; }}
 QLabel#hint[state="error"] {{ color: {c['err']}; }}
-QLabel#vtitle {{ font-size: 15px; font-weight: 600; }}
+QLabel#vtitle {{ font-size: 13px; font-weight: 600; }}
 QLabel#status {{ color: {c['muted']}; font-size: 12px; }}
-QLabel#status[state="ok"] {{ color: {c['accent']}; }}
+QLabel#status[state="ok"] {{ color: {c['text']}; }}
 QLabel#status[state="error"] {{ color: {c['err']}; }}
 QLabel#ext {{ color: {c['muted']}; font-family: {mono}; }}
-QLabel#len {{ color: {c['accent']}; font-family: {mono}; font-size: 12px; }}
-QLabel#brand {{ color: {c['border_hi']}; font-size: 10px; font-weight: 700; letter-spacing: 2px; }}
-QLineEdit {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 10px; padding: 8px 11px;
+QLabel#len {{ color: {c['muted']}; font-family: {mono}; font-size: 12px; }}
+QLabel#brand {{ color: {c['muted']}; font-size: 11px; }}
+QLabel#kbd {{ font-family: {mono}; font-size: 12px; background: {c['panel2']}; border: 1px solid {c['border_hi']};
+    border-bottom-width: 2px; border-radius: 3px; padding: 1px 6px; }}
+QLineEdit {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 4px; padding: 5px 8px;
     selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
 QLineEdit:hover {{ border-color: {c['border_hi']}; }}
 QLineEdit:focus {{ border-color: {c['accent']}; }}
 QLineEdit:disabled {{ color: {c['muted']}; }}
-QLineEdit#url {{ font-size: 14px; padding: 11px 13px; }}
+QLineEdit#url {{ font-size: 13px; padding: 6px 10px; }}
 QLineEdit#time {{ font-family: {mono}; }}
 QLineEdit[state="error"] {{ border-color: {c['err']}; }}
-QComboBox {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 10px; padding: 7px 11px; }}
+QComboBox {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 4px; padding: 4px 8px; }}
 QComboBox:hover {{ border-color: {c['border_hi']}; }}
 QComboBox:focus, QComboBox:on {{ border-color: {c['accent']}; }}
 QComboBox:disabled {{ color: {c['muted']}; }}
-QComboBox::drop-down {{ border: none; width: 26px; }}
+QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox::down-arrow {{ image: url("{arrow}"); width: 10px; height: 6px; }}
-QComboBox QAbstractItemView {{ background: {c['panel2']}; border: 1px solid {c['border']}; padding: 4px;
+QComboBox QAbstractItemView {{ background: {c['panel2']}; border: 1px solid {c['border_hi']}; padding: 3px;
     outline: none; selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
-QPushButton {{ background: {c['panel2']}; border: 1px solid {c['border']}; border-radius: 10px; padding: 8px 14px; }}
-QPushButton:hover {{ border-color: {c['accent']}; }}
+QPushButton {{ background: {c['panel2']}; border: 1px solid {c['border']}; border-radius: 4px; padding: 5px 12px; }}
+QPushButton:hover {{ background: {c['hover']}; border-color: {c['border_hi']}; }}
 QPushButton:pressed {{ background: {c['border']}; }}
 QPushButton:disabled {{ color: {c['muted']}; border-color: {c['border']}; }}
-QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; border: none; border-radius: 12px;
-    padding: 14px; font-size: 15px; font-weight: 700; }}
+QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; border: none; border-radius: 4px;
+    padding: 11px; font-size: 14px; font-weight: 600; }}
 QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
 QPushButton#primary:disabled {{ background: {c['panel2']}; color: {c['muted']}; }}
-QPushButton#ghost {{ background: transparent; border: none; color: {c['muted']}; padding: 6px 8px; }}
+QPushButton#ghost {{ background: transparent; border: none; color: {c['muted']}; padding: 4px 6px; }}
 QPushButton#ghost:hover {{ color: {c['text']}; }}
 QPushButton#ghost:disabled {{ color: {c['border_hi']}; }}
-QPushButton#ghost[state="ok"] {{ color: {c['accent']}; font-weight: 700; }}
-QPushButton#ghost[state="new"] {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700;
-    border-radius: 11px; padding: 5px 12px; }}
+QPushButton#ghost[state="ok"] {{ color: {c['text']}; font-weight: 600; }}
+QPushButton#ghost[state="new"] {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 600;
+    border-radius: 4px; padding: 3px 10px; }}
 QPushButton#ghost[state="new"]:hover {{ background: {c['accent_hover']}; color: {c['on_accent']}; }}
 QPushButton#ghost[state="new"]:disabled {{ background: {c['panel2']}; color: {c['muted']}; }}
-QPushButton#chip {{ background: {c['panel2']}; border: 1px solid {c['border']}; border-radius: 12px;
-    padding: 4px 12px; font-size: 12px; min-height: 16px; }}
-QPushButton#chip:hover {{ border-color: {c['accent']}; color: {c['accent']}; }}
+QPushButton#chip {{ background: transparent; border: 1px solid {c['border']}; border-radius: 4px;
+    padding: 3px 9px; font-size: 12px; min-height: 18px; }}
+QPushButton#chip:hover {{ background: {c['hover']}; border-color: {c['border_hi']}; }}
 QPushButton#chip:disabled {{ color: {c['muted']}; }}
-QPushButton#chip[state="on"] {{ border-color: {c['accent']}; color: {c['accent']}; }}
+QPushButton#chip[state="on"] {{ border-color: {c['accent']}; background: {c['accent_soft']}; }}
 QPushButton#srcChip {{ background: transparent; border: none; color: {c['muted']}; padding: 2px 4px; font-size: 12px; }}
-QPushButton#srcChip:hover {{ color: {c['accent']}; }}
+QPushButton#srcChip:hover {{ color: {c['text']}; }}
 QPushButton#srcChip:disabled {{ color: {c['muted']}; }}
-QMenu {{ background: {c['panel2']}; border: 1px solid {c['border']}; border-radius: 10px; padding: 6px; }}
-QMenu::item {{ padding: 6px 22px 6px 26px; border-radius: 6px; color: {c['text']}; }}
+QMenu {{ background: {c['panel2']}; border: 1px solid {c['border_hi']}; border-radius: 6px; padding: 4px; }}
+QMenu::item {{ padding: 5px 20px 5px 26px; border-radius: 3px; color: {c['text']}; }}
 QMenu::item:selected {{ background: {c['accent']}; color: {c['on_accent']}; }}
 QMenu::item:disabled {{ color: {c['muted']}; }}
-QMenu::separator {{ height: 1px; background: {c['border']}; margin: 5px 8px; }}
+QMenu::separator {{ height: 1px; background: {c['border']}; margin: 4px 6px; }}
 QMenu::indicator {{ width: 12px; height: 12px; left: 8px; }}
-QFrame#segmented {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 12px; }}
-QFrame#segInd {{ background: {c['accent']}; border: none; border-radius: 9px; }}
-QPushButton#segBtn {{ background: transparent; border: none; color: {c['muted']}; padding: 9px 10px; font-weight: 600; }}
+QFrame#segmented {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 5px; }}
+QFrame#segInd {{ background: {c['accent']}; border: none; border-radius: 3px; }}
+QPushButton#segBtn {{ background: transparent; border: none; color: {c['muted']}; padding: 5px 4px; font-size: 12px;
+    font-weight: 600; }}
 QPushButton#segBtn:checked {{ color: {c['on_accent']}; }}
 QPushButton#segBtn:hover:!checked {{ color: {c['text']}; }}
-QProgressBar {{ background: {c['panel2']}; border: none; border-radius: 3px; min-height: 6px; max-height: 6px; }}
-QProgressBar::chunk {{ background: {c['accent']}; border-radius: 3px; }}
-QPlainTextEdit {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 12px; color: {c['muted']};
-    font-family: {mono}; font-size: 11px; padding: 6px; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 4px 2px; }}
+QProgressBar {{ background: {c['field']}; border: none; border-radius: 2px; min-height: 4px; max-height: 4px; }}
+QProgressBar::chunk {{ background: {c['accent']}; border-radius: 2px; }}
+QPlainTextEdit {{ background: {c['field']}; border: none; border-top: 1px solid {c['border']}; border-radius: 0;
+    color: {c['muted']}; font-family: {mono}; font-size: 11px; padding: 6px 10px; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {c['border_hi']}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
-QCheckBox {{ spacing: 9px; }}
+QCheckBox {{ spacing: 8px; }}
 QCheckBox:disabled {{ color: {c['muted']}; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px; border: 1px solid {c['border_hi']};
+QCheckBox::indicator {{ width: 15px; height: 15px; border-radius: 3px; border: 1px solid {c['border_hi']};
     background: {c['field']}; }}
-QCheckBox::indicator:hover {{ border-color: {c['accent']}; }}
+QCheckBox::indicator:hover {{ border-color: {c['text']}; }}
 QCheckBox::indicator:checked {{ background: {c['accent']}; border-color: {c['accent']}; image: url("{check}"); }}
-QSlider::groove:horizontal {{ height: 4px; background: {c['panel2']}; border-radius: 2px; }}
-QSlider::sub-page:horizontal {{ background: {c['accent']}; border-radius: 2px; }}
+QSlider::groove:horizontal {{ height: 4px; background: {c['border']}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {c['muted']}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: {c['text']}; width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; }}
-QSlider::handle:horizontal:hover {{ background: {c['accent']}; }}
-QPushButton#transport {{ padding: 0; min-width: 34px; max-width: 34px; min-height: 30px; max-height: 30px;
-    border-radius: 9px; font-size: 13px; }}
+QSlider::handle:horizontal:hover {{ background: #ffffff; }}
+QPushButton#transport {{ padding: 0; min-width: 32px; max-width: 32px; min-height: 28px; max-height: 28px;
+    border-radius: 4px; font-size: 12px; }}
 QLabel#ptime {{ color: {c['muted']}; font-family: {mono}; font-size: 12px; }}
-QListWidget#clips {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 12px; outline: none;
-    padding: 3px; }}
-QListWidget#clips::item {{ border-radius: 8px; margin: 1px 0; }}
+QListWidget#clips {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 4px; outline: none;
+    padding: 2px; }}
+QListWidget#clips::item {{ border-radius: 3px; margin: 1px 0; }}
 QListWidget#clips::item:selected {{ background: {c['accent_soft']}; }}
 QListWidget#clips::item:hover:!selected {{ background: {c['panel2']}; }}
 QWidget#cliprow {{ background: transparent; }}
-QLabel#clipno {{ color: {c['accent']}; font-weight: 700; font-family: {mono}; }}
+QLabel#clipno {{ color: {c['text']}; font-weight: 700; font-family: {mono}; }}
 QLabel#cliptime {{ font-family: {mono}; font-size: 12px; }}
-QPushButton#mini {{ background: transparent; border: none; color: {c['muted']}; padding: 2px 5px; font-size: 13px;
-    min-width: 20px; }}
-QPushButton#mini:hover {{ color: {c['accent']}; }}
+QPushButton#mini {{ background: transparent; border: none; color: {c['muted']}; padding: 2px 4px; font-size: 13px;
+    min-width: 18px; }}
+QPushButton#mini:hover {{ color: {c['text']}; }}
 QPushButton#mini:disabled {{ color: {c['border']}; }}
-QPushButton#swatch {{ border-radius: 16px; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px;
+QPushButton#swatch {{ border-radius: 13px; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px;
     padding: 0; border: 3px solid {c['bg']}; }}
 QPushButton#swatch:checked {{ border: 3px solid {c['text']}; }}
 QPushButton#swatch:hover {{ border: 3px solid {c['border_hi']}; }}
@@ -4631,18 +4650,18 @@ QPushButton#tab:hover {{ color: {c['text']}; }}
 QPushButton#tab:checked {{ color: {c['text']}; border-bottom: 2px solid {c['accent']}; }}
 QPushButton#tab:disabled {{ color: {c['border_hi']}; }}
 QFrame#tabline {{ background: {c['border']}; border: none; min-height: 1px; max-height: 1px; }}
-QTableWidget#lines {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 12px;
+QTableWidget#lines {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 4px;
     gridline-color: {c['border']}; outline: none; selection-background-color: {c['accent_soft']};
     selection-color: {c['text']}; }}
 QHeaderView::section {{ background: {c['panel2']}; color: {c['muted']}; border: none;
-    border-bottom: 1px solid {c['border']}; padding: 6px 8px; font-weight: 600; }}
+    border-bottom: 1px solid {c['border']}; padding: 5px 8px; font-weight: 600; }}
 QTableCornerButton::section {{ background: {c['panel2']}; border: none; }}
-QTableWidget#lines QLineEdit {{ padding: 1px 6px; border-radius: 5px; }}
-QPushButton#colorbtn {{ min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0;
-    border-radius: 8px; border: 2px solid {c['border_hi']}; }}
-QListWidget#history, QListWidget#lines {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 12px;
-    outline: none; padding: 4px; }}
-QListWidget#history::item, QListWidget#lines::item {{ border-radius: 8px; padding: 4px; }}
+QTableWidget#lines QLineEdit {{ padding: 1px 6px; border-radius: 3px; }}
+QPushButton#colorbtn {{ min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; padding: 0;
+    border-radius: 4px; border: 2px solid {c['border_hi']}; }}
+QListWidget#history, QListWidget#lines {{ background: {c['field']}; border: 1px solid {c['border']}; border-radius: 4px;
+    outline: none; padding: 3px; }}
+QListWidget#history::item, QListWidget#lines::item {{ border-radius: 3px; padding: 4px; }}
 QListWidget#history::item:selected, QListWidget#lines::item:selected {{ background: {c['accent_soft']}; color: {c['text']}; }}
 QListWidget#history::item:hover:!selected, QListWidget#lines::item:hover:!selected {{ background: {c['panel2']}; }}
 """
@@ -4973,7 +4992,7 @@ class Thumb(QtWidgets.QWidget):
         self.setMinimumSize(320, 180)
         self.c = theme_colors(DEFAULT_THEME, DEFAULT_ACCENT)
         self._pix = None
-        self._text = "Paste a YouTube link to see a preview"
+        self._text = "Drop a video here\nor paste a YouTube link above"
         self._badge = ""
         self._overlay = ""
         self._ov_frac = None
@@ -5048,7 +5067,7 @@ class Thumb(QtWidgets.QWidget):
         p.setRenderHint(SMOOTH)
         r = QtCore.QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QtGui.QPainterPath()
-        path.addRoundedRect(r, 14, 14)
+        path.addRoundedRect(r, 4, 4)
         p.fillPath(path, QtGui.QColor(c["field"]))
         if self._pix is not None and not self._pix.isNull():
             p.save()
@@ -5073,6 +5092,10 @@ class Thumb(QtWidgets.QWidget):
                 p.setPen(QtGui.QColor("#ffffff"))
                 p.drawText(br, Qt.AlignmentFlag.AlignCenter, self._badge)
         elif self._text:
+            if not self._overlay:          # empty: a drop zone
+                p.setPen(QtGui.QPen(QtGui.QColor(c["border_hi"]), 1.5, Qt.PenStyle.DashLine))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(12, 12, -12, -12), 6, 6)
             p.setPen(QtGui.QColor(c["muted"]))
             p.drawText(r.adjusted(20, 0, -20, 0), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self._text)
         if self._overlay:
@@ -5347,7 +5370,7 @@ class VideoCanvas(QtWidgets.QWidget):
         p.setRenderHint(SMOOTH)
         r = QtCore.QRectF(self.rect())
         path = QtGui.QPainterPath()
-        path.addRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 14, 14)
+        path.addRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
         p.setClipPath(path)
         p.fillRect(r, QtGui.QColor("#000"))
         if self.img is None:
@@ -5529,6 +5552,159 @@ class TabBar(QtWidgets.QWidget):
     def set_tips(self, tips):
         for k, (t, x) in tips.items():
             tip(self.btns[k], t, x)
+
+
+class Section(QtWidgets.QWidget):
+    """One part of the settings panel: a header line (click to open or close it) and its content.
+    Not usable right now (e.g. Frame for audio): greyed out with the reason instead of disappearing."""
+    toggled = Signal(bool)
+
+    def __init__(self, title, body, opened=True, extra=None, parent=None):
+        super().__init__(parent)
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.head = QtWidgets.QPushButton()
+        self.head.setObjectName("secHead")
+        self.head.setCursor(Qt.CursorShape.PointingHandCursor)
+        hl = QtWidgets.QHBoxLayout(self.head)
+        hl.setContentsMargins(14, 0, 14, 0)
+        hl.setSpacing(8)
+        self.arrow = label("", "secArrow")
+        self.arrow.setFixedWidth(10)
+        self.title = label(title, "secTitle")
+        self.dot = label("", "secDot")
+        self.dot.setFixedSize(6, 6)
+        self.dot.hide()
+        self.sum = label("", "secSum")
+        hl.addWidget(self.arrow)
+        hl.addWidget(self.title)
+        hl.addStretch(1)
+        hl.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        hl.addWidget(self.sum)
+        if extra is not None:
+            hl.addWidget(extra)
+        for w in (self.arrow, self.title, self.dot, self.sum, extra):
+            if w is not None:
+                w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.head.clicked.connect(lambda: self.set_open(not self._open, emit=True))
+        lay.addWidget(self.head)
+        self.wrap = QtWidgets.QWidget()
+        wl = QtWidgets.QVBoxLayout(self.wrap)
+        wl.setContentsMargins(14, 2, 14, 16)
+        wl.setSpacing(0)
+        wl.addWidget(body)
+        lay.addWidget(self.wrap)
+        self.body = body
+        self._open = bool(opened)
+        self._summary = ""
+        self._badge = False
+        self._apply()
+
+    def is_open(self):
+        return self._open and self.head.isEnabled()
+
+    def set_open(self, on, emit=False):
+        self._open = bool(on)
+        self._apply()
+        if emit:
+            self.toggled.emit(self._open)
+
+    def set_summary(self, text):
+        self._summary = text or ""
+        if self.head.isEnabled():
+            self.sum.setText(self._summary)
+
+    def set_badge(self, on):
+        self._badge = bool(on)
+        self.dot.setVisible(self._badge and self.head.isEnabled())
+
+    def set_available(self, on, reason=""):
+        self.head.setEnabled(bool(on))
+        self.sum.setText(self._summary if on else reason)
+        self.head.setToolTip("" if on else tip_html(self.title.text(), reason))
+        self.dot.setVisible(self._badge and bool(on))
+        self._apply()
+
+    def _apply(self):
+        on = self.is_open()
+        self.wrap.setVisible(on)
+        self.arrow.setText("▾" if on else "▸")
+
+
+class Sections(QtCore.QObject):
+    """The sections of the settings panel. Same interface as the old tab bar (value, set_value, set_badge,
+    set_shown …), so the rest of the app works unchanged; changed() fires when one opens or closes."""
+    changed = Signal(str)
+    TABS = ("out", "frame", "volume", "subs")
+    REASONS = {"frame": "Audio has no picture", "volume": "GIFs have no sound", "subs": "Audio has no picture"}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.secs: dict[str, Section] = {}
+        self._last = "out"
+
+    def add(self, key, sec):
+        self.secs[key] = sec
+        sec.toggled.connect(lambda on, k=key: self._toggled(k, on))
+        return sec
+
+    def _toggled(self, key, on):
+        if on:
+            self._last = key
+        self.changed.emit(key)
+
+    def is_open(self, key):
+        s = self.secs.get(key)
+        return s is not None and s.is_open()
+
+    def value(self):
+        if self._last in self.TABS and self.is_open(self._last):
+            return self._last
+        return next((k for k in self.TABS if self.is_open(k)), "out")
+
+    def set_value(self, key, emit=False):
+        s = self.secs.get(key)
+        if s is None or not s.head.isEnabled():
+            return
+        s.set_open(True)
+        self._last = key
+        if emit:
+            self.changed.emit(key)
+
+    def set_badge(self, key, on):
+        if key in self.secs:
+            self.secs[key].set_badge(on)
+
+    def set_summary(self, key, text):
+        if key in self.secs:
+            self.secs[key].set_summary(text)
+
+    def set_shown(self, key, on):
+        s = self.secs.get(key)
+        if s is None or s.head.isEnabled() == bool(on):
+            return
+        s.set_available(on, self.REASONS.get(key, "Not used for this format"))
+        self.changed.emit(key)
+
+    def shown(self, key):
+        s = self.secs.get(key)
+        return s is not None and s.head.isEnabled()
+
+    def set_tips(self, tips):
+        for k, (t, x) in tips.items():
+            if k in self.secs:
+                tip(self.secs[k].head, t, x)
+
+    def open_keys(self):
+        return [k for k, s in self.secs.items() if s._open]
+
+    def restore(self, keys):
+        for k, s in self.secs.items():
+            s.set_open(k in keys)
+
+    def bodies(self, keys=TABS):
+        return [self.secs[k].wrap for k in keys if k in self.secs]
 
 
 class VolumeLane(QtWidgets.QWidget):
@@ -6162,6 +6338,52 @@ class ChaptersDialog(QtWidgets.QDialog):
                 if self.list.item(i).checkState() == Qt.CheckState.Checked]
 
 
+class KeysDialog(QtWidgets.QDialog):
+    """All keyboard shortcuts on one page (F1 or ?)."""
+    GROUPS = (
+        ("Playback", (("Space", "Play / pause"),
+                      ("←  →", "One frame back / ahead   (also  ,  and  .)"),
+                      ("Shift + ←  →", "One second back / ahead"),
+                      ("M", "Mute the preview"),
+                      ("Enter", "In the time field: jump to the typed time"))),
+        ("Clip", (("I", "Clip starts here"),
+                  ("O", "Clip ends here"))),
+        ("Volume curve", (("Del", "Remove the selected point"),)),
+        ("Help", (("F1   ?", "This overview"),)),
+    )
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Keyboard shortcuts")
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 16)
+        lay.setSpacing(14)
+        grid = QtWidgets.QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(7)
+        r = 0
+        for title, rows in self.GROUPS:
+            if r:
+                grid.setRowMinimumHeight(r, 8)
+                r += 1
+            grid.addWidget(section(title), r, 0, 1, 2)
+            r += 1
+            for key, what in rows:
+                k = label(key, "kbd")
+                grid.addWidget(k, r, 0, Qt.AlignmentFlag.AlignLeft)
+                grid.addWidget(label(what), r, 1)
+                r += 1
+        grid.setColumnStretch(1, 1)
+        lay.addLayout(grid)
+        lay.addWidget(label("Shortcuts pause while you type in a field.", "hint"))
+        row = QtWidgets.QHBoxLayout()
+        row.addStretch(1)
+        b = QtWidgets.QPushButton("Close")
+        b.clicked.connect(self.accept)
+        row.addWidget(b)
+        lay.addLayout(row)
+
+
 class ClipRow(QtWidgets.QWidget):
     """One row of the clip list: number, times, length, play / up / down / delete."""
     action = Signal(str, int)   # 'play' | 'up' | 'down' | 'del', row
@@ -6171,8 +6393,8 @@ class ClipRow(QtWidgets.QWidget):
         self.setObjectName("cliprow")
         self.name = name
         lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(8, 2, 4, 2)
-        lay.setSpacing(8)
+        lay.setContentsMargins(6, 2, 2, 2)
+        lay.setSpacing(6)
         self.no = label(f"{idx + 1}", "clipno")
         self.no.setFixedWidth(18)
         self.times = label("", "cliptime")
@@ -6222,7 +6444,7 @@ def label(text, name=None):
 
 
 def section(text):
-    return label(text.upper(), "section")
+    return label(text, "section")
 
 
 class PathLabel(QtWidgets.QLabel):
@@ -6246,6 +6468,97 @@ class PathLabel(QtWidgets.QLabel):
 
     def _elide(self):
         self.setText(self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideMiddle, max(40, self.width())))
+
+
+class FitStack(QtWidgets.QWidget):
+    """Pages on top of each other, only the current one is shown – and only its height counts
+    (a QStackedWidget is as high as its biggest page, that left a gap under the short Audio and GIF settings)."""
+    currentChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._lay = QtWidgets.QVBoxLayout(self)
+        self._lay.setContentsMargins(0, 0, 0, 0)
+        self._lay.setSpacing(0)
+        self._pages: list = []
+        self._cur = -1
+
+    def addWidget(self, w):
+        self._pages.append(w)
+        self._lay.addWidget(w)
+        if self._cur < 0:
+            self._cur = 0
+        w.setVisible(len(self._pages) - 1 == self._cur)
+        return len(self._pages) - 1
+
+    def count(self):
+        return len(self._pages)
+
+    def widget(self, i):
+        return self._pages[i] if 0 <= i < len(self._pages) else None
+
+    def currentIndex(self):
+        return self._cur
+
+    def currentWidget(self):
+        return self.widget(self._cur)
+
+    def setCurrentIndex(self, i):
+        if i == self._cur or not 0 <= i < len(self._pages):
+            return
+        self._cur = i
+        for k, p in enumerate(self._pages):
+            p.setVisible(k == i)
+        self.currentChanged.emit(i)
+
+
+class ElideLabel(QtWidgets.QLabel):
+    """One line of text, cut with … when there is no room (the whole text on hover)."""
+    def __init__(self, name=None):
+        super().__init__()
+        if name:
+            self.setObjectName(name)
+        self._full = ""
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(20)
+
+    def setText(self, text):
+        self._full = str(text or "")
+        self.setToolTip(tip_html(self._full) if self._full else "")
+        self._elide()
+
+    def text(self):
+        return self._full
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._elide()
+
+    def _elide(self):
+        super().setText(self.fontMetrics().elidedText(self._full.replace("\n", "  "), Qt.TextElideMode.ElideRight,
+                                                      max(20, self.width())))
+
+
+class Stage(QtWidgets.QFrame):
+    """Neutral grey area around the video. Keeps the 16:9 picture as big as it fits, in the middle."""
+    def __init__(self, view, parent=None):
+        super().__init__(parent)
+        self.setObjectName("stage")
+        self.view = view
+        view.setParent(self)
+        self.setMinimumSize(360, 220)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding)
+
+    def sizeHint(self):
+        return QtCore.QSize(960, 540)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        m = 16
+        w, h = max(1, self.width() - 2 * m), max(1, self.height() - 2 * m)
+        vw = min(w, int(h * 16 / 9))
+        vh = int(vw * 9 / 16)
+        self.view.setGeometry((self.width() - vw) // 2, (self.height() - vh) // 2, vw, vh)
 
 
 def round_pixmap(path, size, dpr=1.0):
@@ -7448,9 +7761,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._build()
         self._apply_sub_style_ui()
         self.theme = self.cfg.get("theme") if self.cfg.get("theme") in THEMES else DEFAULT_THEME
-        if not self.cfg.get("accent_v28") and str(self.cfg.get("accent", "")).lower() == "#c4f240":
-            self.cfg["accent"] = DEFAULT_ACCENT          # the old default (lime) -> the new one (red)
-        self.cfg["accent_v28"] = True
+        if not self.cfg.get("accent_v30") and str(self.cfg.get("accent", "")).lower() in OLD_DEFAULT_ACCENTS:
+            self.cfg["accent"] = DEFAULT_ACCENT          # an old default (lime / red) -> the new one (blue)
+        self.cfg["accent_v28"] = self.cfg["accent_v30"] = True
         if not self.cfg.get("preview_v29"):
             self.cfg["preview_mode"] = "download"       # new standard: small copy; streaming is an option
         self.cfg["preview_v29"] = True
@@ -7488,36 +7801,15 @@ class MainWindow(QtWidgets.QMainWindow):
         root.setObjectName("root")
         self.setCentralWidget(root)
         v = QtWidgets.QVBoxLayout(root)
-        v.setContentsMargins(26, 22, 26, 14)
-        v.setSpacing(16)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(1)                  # the 1 px gaps let the background show as thin divider lines
 
-        head = QtWidgets.QHBoxLayout()
-        tl = QtWidgets.QVBoxLayout()
-        tl.setSpacing(2)
-        tl.addWidget(label(APP, "h1"))
-        tl.addWidget(label("Paste a link or open your own video  ·  video, audio or GIF", "sub"))
-        head.addLayout(tl)
-        head.addStretch(1)
-        self.btn_settings = tip(QtWidgets.QPushButton("⚙  Settings"), "Settings",
-                                "Theme, accent color and this hover help (can be turned off there).")
-        self.btn_settings.setObjectName("ghost")
-        self.btn_settings.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_settings.clicked.connect(self._settings)
-        self.chip_account = AccountChip()
-        self.chip_account.clicked.connect(self._settings)
-        head.addWidget(self.chip_account, 0, Qt.AlignmentFlag.AlignTop)
-        head.addSpacing(4)
-        head.addWidget(self.btn_settings, 0, Qt.AlignmentFlag.AlignTop)
-        v.addLayout(head)
-
-        body = QtWidgets.QHBoxLayout()
-        body.setSpacing(16)
-        v.addLayout(body, 1)
-
-        # ---- left: source + clip
-        left, L = card()
-        L.addWidget(section("Source"))
-        row = QtWidgets.QHBoxLayout()
+        # ---- top bar: source + app buttons
+        top = QtWidgets.QFrame()
+        top.setObjectName("topbar")
+        head = QtWidgets.QHBoxLayout(top)
+        head.setContentsMargins(12, 8, 12, 8)
+        head.setSpacing(6)
         self.url = QtWidgets.QLineEdit()
         self.url.setObjectName("url")
         self.url.setPlaceholderText("Paste a YouTube link … or drop a video file here")
@@ -7538,11 +7830,75 @@ class MainWindow(QtWidgets.QMainWindow):
                             "All links you pasted before, with a small picture. Double-click one to open it again.")
         self.btn_hist.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_hist.clicked.connect(self._show_history)
-        row.addWidget(self.url, 1)
-        row.addWidget(self.btn_paste)
-        row.addWidget(self.btn_file)
-        row.addWidget(self.btn_hist)
-        L.addLayout(row)
+        head.addWidget(self.url, 1)
+        head.addWidget(self.btn_paste)
+        head.addWidget(self.btn_file)
+        head.addWidget(self.btn_hist)
+        head.addSpacing(10)
+        self.chip_account = AccountChip()
+        self.chip_account.clicked.connect(self._settings)
+        self.btn_settings = tip(QtWidgets.QPushButton("Settings"), "Settings",
+                                "Theme, accent color, login, folders and this hover help (can be turned off there).")
+        self.btn_settings.setObjectName("ghost")
+        self.btn_settings.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_settings.clicked.connect(self._settings)
+        self.btn_keys = tip(QtWidgets.QPushButton("?"), "Keyboard shortcuts", "All shortcuts on one page (F1).")
+        self.btn_keys.setObjectName("chip")
+        self.btn_keys.setFixedWidth(30)
+        self.btn_keys.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_keys.clicked.connect(self._show_keys)
+        self.btn_panel = tip(QtWidgets.QPushButton("Hide panel"), "Settings panel",
+                             "Hides the panel on the right so the video gets the whole window – click again to "
+                             "bring it back.")
+        self.btn_panel.setObjectName("ghost")
+        self.btn_panel.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_panel.clicked.connect(self._toggle_panel)
+        head.addWidget(self.chip_account, 0, Qt.AlignmentFlag.AlignVCenter)
+        head.addWidget(self.btn_settings)
+        head.addWidget(self.btn_keys)
+        head.addWidget(self.btn_panel)
+        v.addWidget(top)
+
+        body = QtWidgets.QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(1)
+        v.addLayout(body, 1)
+
+        # ---- left: the video – title bar, picture on neutral grey, player + timeline
+        left = QtWidgets.QWidget()
+        lv = QtWidgets.QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        lv.setSpacing(0)
+        vbar = QtWidgets.QFrame()
+        vbar.setObjectName("vbar")
+        vbar.setFixedHeight(40)
+        vb = QtWidgets.QHBoxLayout(vbar)
+        vb.setContentsMargins(14, 0, 10, 0)
+        vb.setSpacing(10)
+        self.vtitle = ElideLabel("vtitle")
+        self.vmeta = ElideLabel("muted")
+        vb.addWidget(self.vtitle, 3)
+        vb.addWidget(self.vmeta, 2)
+        self.btn_thumb = QtWidgets.QPushButton("Save thumbnail")
+        self.btn_thumb.setObjectName("chip")
+        self.btn_thumb.setCursor(Qt.CursorShape.PointingHandCursor)
+        tip(self.btn_thumb, "Save thumbnail", "Saves the video thumbnail as a JPG in the output folder. "
+                                              "For your own files: the frame at the clip start.")
+        self.btn_thumb.clicked.connect(self._save_thumb_now)
+        self.btn_thumb.hide()
+        self.btn_live = QtWidgets.QPushButton("Live YouTube")
+        self.btn_live.setObjectName("chip")
+        self.btn_live.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_live.clicked.connect(self._toggle_live)
+        self.btn_live.hide()
+        self.lbl_pv_src = QtWidgets.QPushButton("")
+        self.lbl_pv_src.setObjectName("srcChip")
+        self.lbl_pv_src.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lbl_pv_src.clicked.connect(self._pv_src_menu)
+        vb.addWidget(self.btn_thumb)
+        vb.addWidget(self.btn_live)
+        vb.addWidget(self.lbl_pv_src)
+        lv.addWidget(vbar)
         self.thumb = Thumb()
         self.thumb.clicked.connect(self._thumb_clicked)
         self.vview = VideoView(self.thumb)
@@ -7550,13 +7906,20 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.canvas is not None:
             self.canvas.boxChanged.connect(self._box_changed)
             self.canvas.subMoved.connect(self._sub_moved)
-        L.addWidget(self.vview)
+        self.stage = Stage(self.vview)
+        lv.addWidget(self.stage, 1)
+
+        tbar = QtWidgets.QFrame()
+        tbar.setObjectName("tbar")
+        tl = QtWidgets.QVBoxLayout(tbar)
+        tl.setContentsMargins(12, 8, 12, 10)
+        tl.setSpacing(8)
         self.transport = QtWidgets.QWidget()
         tv = QtWidgets.QVBoxLayout(self.transport)
         tv.setContentsMargins(0, 0, 0, 0)
-        tv.setSpacing(6)
+        tv.setSpacing(8)
         trl = QtWidgets.QHBoxLayout()
-        trl.setSpacing(6)
+        trl.setSpacing(4)
         self.btn_prev_f = tip(QtWidgets.QPushButton("◀|"), "Previous frame", "← or ,   (Shift + ← = 1 second back)")
         self.btn_play = tip(QtWidgets.QPushButton("▶"), "Play / pause", "Space")
         self.btn_next_f = tip(QtWidgets.QPushButton("|▶"), "Next frame", "→ or .   (Shift + → = 1 second ahead)")
@@ -7582,7 +7945,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.seek.sliderMoved.connect(lambda v: self._seek_to(v / 1000))
         self.vol = tip(QtWidgets.QSlider(Qt.Orientation.Horizontal), "Volume",
                        "How loud the preview plays (only for listening – the download keeps its sound; change that "
-                       "in the Volume tab).")
+                       "in the Volume section).")
         self.vol.setRange(0, 100)
         self.vol.setFixedWidth(64)
         self.vol.valueChanged.connect(self._on_volume)
@@ -7594,25 +7957,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self._vol_settle.setSingleShot(True)
         self._vol_settle.setInterval(700)
         self._vol_settle.timeout.connect(self._remember_vol)
+        trl.addWidget(self.ed_tc)
+        trl.addWidget(self.lbl_ptime)
+        trl.addSpacing(10)
         trl.addWidget(self.btn_prev_f)
         trl.addWidget(self.btn_play)
         trl.addWidget(self.btn_next_f)
-        trl.addSpacing(4)
-        trl.addWidget(self.ed_tc)
-        trl.addWidget(self.lbl_ptime)
-        trl.addSpacing(4)
+        trl.addSpacing(10)
         trl.addWidget(self.seek, 1)
-        trl.addSpacing(2)
+        trl.addSpacing(6)
         trl.addWidget(self.btn_mute)
         trl.addWidget(self.vol)
         tv.addLayout(trl)
         tr2 = QtWidgets.QHBoxLayout()
         tr2.setSpacing(6)
-        self.btn_play_clip = tip(QtWidgets.QPushButton("▷ Play clip"), "Play the clip",
+        self.btn_play_clip = tip(QtWidgets.QPushButton("Play clip"), "Play the clip",
                                  "Plays from the clip start to the clip end.")
-        self.btn_set_in = tip(QtWidgets.QPushButton("⇤ Start here"), "Start here",
+        self.btn_set_in = tip(QtWidgets.QPushButton("Start here  I"), "Start here",
                               "Sets the clip start to the current position (key I).")
-        self.btn_set_out = tip(QtWidgets.QPushButton("End here ⇥"), "End here",
+        self.btn_set_out = tip(QtWidgets.QPushButton("End here  O"), "End here",
                                "Sets the clip end to the current position (key O).")
         for b_, fn in ((self.btn_play_clip, self._play_clip), (self.btn_set_in, self._set_in),
                        (self.btn_set_out, self._set_out)):
@@ -7620,42 +7983,30 @@ class MainWindow(QtWidgets.QMainWindow):
             b_.setCursor(Qt.CursorShape.PointingHandCursor)
             b_.clicked.connect(fn)
             tr2.addWidget(b_)
-        self.btn_still = tip(QtWidgets.QPushButton("↓ Save frame"), "Save frame",
+        tr2.addStretch(1)
+        self.btn_still = tip(QtWidgets.QPushButton("Save frame"), "Save frame",
                              "Saves the frame you see as a PNG in full quality (not the preview quality) – with the "
-                             "crop from the Frame tab.")
+                             "crop from the Frame section.")
         self.btn_still.setObjectName("chip")
         self.btn_still.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_still.clicked.connect(self._save_still)
-        tr2.addSpacing(6)
         tr2.addWidget(self.btn_still)
         self.ai_factor, self.ai_px, self.ai_model = None, None, DEFAULT_AI_MODEL
-        self.btn_ai = QtWidgets.QPushButton("✦ AI upscale: off")
+        self.btn_ai = QtWidgets.QPushButton("AI upscale: off")
         self.btn_ai.setObjectName("chip")
         self.btn_ai.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_ai.clicked.connect(self._ai_menu)
         tr2.addWidget(self.btn_ai)
-        tr2.addStretch(1)
-        self.btn_live = QtWidgets.QPushButton("●  Live YouTube")
-        self.btn_live.setObjectName("chip")
-        self.btn_live.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_live.clicked.connect(self._toggle_live)
-        self.btn_live.hide()
-        tr2.addWidget(self.btn_live)
-        self.lbl_pv_src = QtWidgets.QPushButton("")
-        self.lbl_pv_src.setObjectName("srcChip")
-        self.lbl_pv_src.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.lbl_pv_src.clicked.connect(self._pv_src_menu)
-        tr2.addWidget(self.lbl_pv_src)
         tv.addLayout(tr2)
         self.transport.hide()
-        L.addWidget(self.transport)
+        tl.addWidget(self.transport)
         # before a preview is there: load the small copy or play live from YouTube
         self.offer_row = QtWidgets.QWidget()
         orl = QtWidgets.QHBoxLayout(self.offer_row)
-        orl.setContentsMargins(0, 2, 0, 0)
+        orl.setContentsMargins(0, 0, 0, 0)
         orl.setSpacing(6)
-        self.btn_offer_copy = QtWidgets.QPushButton("▶  Load small copy")
-        self.btn_offer_live = QtWidgets.QPushButton("●  Live YouTube")
+        self.btn_offer_copy = QtWidgets.QPushButton("Load small copy")
+        self.btn_offer_live = QtWidgets.QPushButton("Live YouTube")
         for b_, fn in ((self.btn_offer_copy, self._offer_copy), (self.btn_offer_live, self._offer_live)):
             b_.setObjectName("chip")
             b_.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -7663,56 +8014,44 @@ class MainWindow(QtWidgets.QMainWindow):
             orl.addWidget(b_)
         orl.addStretch(1)
         self.offer_row.hide()
-        L.addWidget(self.offer_row)
-        self.vtitle = label("", "vtitle")
-        self.vtitle.setWordWrap(True)
-        self.vmeta = label("", "muted")
-        self.vmeta.setWordWrap(True)
-        L.addWidget(self.vtitle)
-        mr = QtWidgets.QHBoxLayout()
-        mr.addWidget(self.vmeta, 1)
-        self.btn_thumb = QtWidgets.QPushButton("↓  Save thumbnail")
-        self.btn_thumb.setObjectName("chip")
-        self.btn_thumb.setCursor(Qt.CursorShape.PointingHandCursor)
-        tip(self.btn_thumb, "Save thumbnail", "Saves the video thumbnail as a JPG in the output folder. "
-                                              "For your own files: the frame at the clip start.")
-        self.btn_thumb.clicked.connect(self._save_thumb_now)
-        self.btn_thumb.hide()
-        mr.addWidget(self.btn_thumb, 0, Qt.AlignmentFlag.AlignTop)
-        L.addLayout(mr)
-        L.addSpacing(4)
-
-        ch = QtWidgets.QHBoxLayout()
-        ch.addWidget(section("Clip"))
-        ch.addSpacing(8)
-        self.lbl_len = label("", "len")
-        ch.addWidget(self.lbl_len)
-        ch.addStretch(1)
-        self.btn_chapters = tip(QtWidgets.QPushButton("Chapters"), "Chapters",
-                                "The video has chapters – pick some and they become clips (one file per chapter, "
-                                "named after it, or joined).")
-        self.btn_chapters.setObjectName("chip")
-        self.btn_chapters.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_chapters.clicked.connect(self._chapters)
-        self.btn_chapters.hide()
-        ch.addWidget(self.btn_chapters)
-        ch.addSpacing(6)
-        self.seg_clips = Segmented([("one", "One clip"), ("multi", "Several clips")])
-        self.seg_clips.set_tips({"one": ("One clip", "Cut one part of the video (or take all of it)."),
-                                 "multi": ("Several clips", "Pick as many parts as you like – save them as one "
-                                                            "file (one after another) or each as its own file. "
-                                                            "Works for video, audio and GIF.")})
-        self.seg_clips.setFixedWidth(236)
-        self.seg_clips.changed.connect(self._clip_mode_changed)
-        ch.addWidget(self.seg_clips)
-        L.addLayout(ch)
+        tl.addWidget(self.offer_row)
         self.slider = RangeSlider()
         self.slider.changed.connect(self._slider_changed)
         self.slider.dragged.connect(self._on_handle_dragged)
         tip(self.slider, "Clip range", "Drag the handles to set start and end, or drag the middle to move the "
                                        "whole range.")
         self.slider.hide()
-        L.addWidget(self.slider)
+        tl.addWidget(self.slider)
+        lv.addWidget(tbar)
+        self.log = QtWidgets.QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(2000)
+        self.log.setFixedHeight(130)
+        self.log.hide()
+        lv.addWidget(self.log)
+        body.addWidget(left, 1)
+
+        # ---- right: settings panel – sections in the order you work (clip, output, frame …), export fixed below
+        self.panel = QtWidgets.QFrame()
+        self.panel.setObjectName("panel")
+        self.panel.setFixedWidth(372)
+        pv = QtWidgets.QVBoxLayout(self.panel)
+        pv.setContentsMargins(0, 0, 0, 0)
+        pv.setSpacing(0)
+        self.tabs = Sections(self)
+
+        # clip
+        clipw = QtWidgets.QWidget()
+        cl = QtWidgets.QVBoxLayout(clipw)
+        cl.setContentsMargins(0, 2, 0, 0)
+        cl.setSpacing(10)
+        self.seg_clips = Segmented([("one", "One clip"), ("multi", "Several clips")])
+        self.seg_clips.set_tips({"one": ("One clip", "Cut one part of the video (or take all of it)."),
+                                 "multi": ("Several clips", "Pick as many parts as you like – save them as one "
+                                                            "file (one after another) or each as its own file. "
+                                                            "Works for video, audio and GIF.")})
+        self.seg_clips.changed.connect(self._clip_mode_changed)
+        cl.addWidget(self.seg_clips)
         tr = QtWidgets.QHBoxLayout()
         tr.setSpacing(8)
         self.t_from = QtWidgets.QLineEdit()
@@ -7722,15 +8061,16 @@ class MainWindow(QtWidgets.QMainWindow):
         for w, ph in ((self.t_from, "start"), (self.t_to, "end")):
             w.setObjectName("time")
             w.setPlaceholderText(ph)
-            w.setFixedWidth(96)
             w.setAlignment(Qt.AlignmentFlag.AlignCenter)
             w.textEdited.connect(self._times_edited)
             w.editingFinished.connect(self._times_committed)
-        tr.addWidget(label("from", "field"))
-        tr.addWidget(self.t_from)
+        tr.addWidget(label("From", "field"))
+        tr.addWidget(self.t_from, 1)
         tr.addWidget(label("to", "field"))
-        tr.addWidget(self.t_to)
-        tr.addSpacing(6)
+        tr.addWidget(self.t_to, 1)
+        cl.addLayout(tr)
+        cr = QtWidgets.QHBoxLayout()
+        cr.setSpacing(6)
         self.chips = []
         for txt, secs in (("5 s", 5), ("10 s", 10), ("30 s", 30), ("Whole", None)):
             b = QtWidgets.QPushButton(txt)
@@ -7739,32 +8079,26 @@ class MainWindow(QtWidgets.QMainWindow):
             tip(b, txt, f"Makes the clip {secs} seconds long, starting at 'from'." if secs
                 else "Clears the times and uses the whole video.")
             b.clicked.connect(lambda _=False, s=secs: self._chip(s))
-            tr.addWidget(b)
+            cr.addWidget(b, 1)
             self.chips.append(b)
-        tr.addStretch(1)
-        L.addLayout(tr)
+        cl.addLayout(cr)
         self.clip_hint = label("", "hint")
         self.clip_hint.setWordWrap(True)
-        L.addWidget(self.clip_hint)
-        L.addStretch(1)
-        body.addWidget(left, 11)
-
-        # ---- right: output
-        right, R = card()
+        cl.addWidget(self.clip_hint)
         self.multi_box = QtWidgets.QWidget()
         mb = QtWidgets.QVBoxLayout(self.multi_box)
         mb.setContentsMargins(0, 0, 0, 0)
         mb.setSpacing(8)
+        self.seg_join = Segmented([("join", "Join into one file"), ("separate", "One file each")])
+        self.seg_join.set_tips({"join": ("Join", "All clips one after another in a single file – frame-accurate, "
+                                                 "with tiny fades at the cuts so the sound doesn't click."),
+                                "separate": ("One file per clip", "Every clip becomes its own file "
+                                                                  "(name_01, name_02 … if you give a name).")})
+        self.seg_join.changed.connect(lambda _k: (self._update_clip_info(), self._set_button_text()))
+        mb.addWidget(self.seg_join)
         mh = QtWidgets.QHBoxLayout()
-        mh.addWidget(section("Clips"))
-        mh.addSpacing(6)
         self.lbl_clips = label("", "muted")
-        mh.addWidget(self.lbl_clips)
-        mh.addStretch(1)
-        self.seg_join = Segmented([("join", "Join"), ("separate", "One file each")])
-        self.seg_join.setFixedWidth(220)
-        mh.addWidget(self.seg_join)
-        mh.addSpacing(6)
+        mh.addWidget(self.lbl_clips, 1)
         self.btn_add_clip = tip(QtWidgets.QPushButton("+ Add clip"), "Add clip",
                                 "Adds a new clip at the player position (or after the last clip). "
                                 "Then drag the handles or type the times.")
@@ -7773,46 +8107,42 @@ class MainWindow(QtWidgets.QMainWindow):
         self.btn_add_clip.clicked.connect(self._add_clip)
         mh.addWidget(self.btn_add_clip)
         mb.addLayout(mh)
-        self.clip_list = tip(QtWidgets.QListWidget(), "Clips", "Click a clip to edit it with the timeline on the "
-                                                               "left. Joined clips play in this order.")
+        self.clip_list = tip(QtWidgets.QListWidget(), "Clips", "Click a clip to edit it with the timeline under the "
+                                                               "video. Joined clips play in this order.")
         self.clip_list.setObjectName("clips")
-        self.clip_list.setFixedHeight(118)
+        self.clip_list.setFixedHeight(132)
         self.clip_list.currentRowChanged.connect(self._select_clip)
         mb.addWidget(self.clip_list)
-        self.seg_join.set_tips({"join": ("Join", "All clips one after another in a single file – frame-accurate, "
-                                                 "with tiny fades at the cuts so the sound doesn't click."),
-                                "separate": ("One file per clip", "Every clip becomes its own file "
-                                                                  "(name_01, name_02 … if you give a name).")})
-        self.seg_join.changed.connect(lambda _k: (self._update_clip_info(), self._set_button_text()))
-        mb.addSpacing(4)
         self.multi_box.hide()
-        R.addWidget(self.multi_box)
-        R.addWidget(section("Format"))
+        cl.addWidget(self.multi_box)
+        chr_ = QtWidgets.QHBoxLayout()
+        self.btn_chapters = tip(QtWidgets.QPushButton("Chapters → clips"), "Chapters",
+                                "The video has chapters – pick some and they become clips (one file per chapter, "
+                                "named after it, or joined).")
+        self.btn_chapters.setObjectName("chip")
+        self.btn_chapters.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_chapters.clicked.connect(self._chapters)
+        self.btn_chapters.hide()
+        chr_.addWidget(self.btn_chapters)
+        chr_.addStretch(1)
+        cl.addLayout(chr_)
+        self.lbl_len = label("", "len")
+
+        # output
+        outw = QtWidgets.QWidget()
+        ov = QtWidgets.QVBoxLayout(outw)
+        ov.setContentsMargins(0, 2, 0, 0)
+        ov.setSpacing(10)
         self.seg = Segmented([("mp4", "Video"), ("mp3", "Audio"), ("gif", "GIF")])
         self.seg.set_tips({"mp4": ("Video", "MP4 (H.264 / H.265) or ProRes MOV for editing."),
                            "mp3": ("Audio", "Only the sound: MP3, WAV or M4A."),
                            "gif": ("GIF", f"Short looping animation without sound – up to {GIF_MAX} s.")})
         self.seg.changed.connect(self._mode_changed)
-        R.addWidget(self.seg)
-        R.addSpacing(2)
-        self.stack = QtWidgets.QStackedWidget()
+        ov.addWidget(self.seg)
+        self.stack = FitStack()
         self.stack.addWidget(self._page_mp4())
         self.stack.addWidget(self._page_audio())
         self.stack.addWidget(self._page_gif())
-        self.tabs = TabBar([("out", "Output"), ("frame", "Frame"), ("volume", "Volume"), ("subs", "Subtitles")])
-        self.tabs.set_tips({
-            "out": ("Output", "Codec, quality and size of the file."),
-            "frame": ("Frame", "Crop to 9:16, 1:1 … (for TikTok, Reels, Shorts) and the output size."),
-            "volume": ("Volume", "Make parts of the clip quieter or louder – fades, ducking, muting."),
-            "subs": ("Subtitles", "Load the video's subtitles (or your own file), read them, burn them into the "
-                                  "picture or save them as .srt.")})
-        self.tabs.changed.connect(self._tab_changed)
-        R.addWidget(self.tabs)
-        self.tabstack = QtWidgets.QStackedWidget()
-        outw = QtWidgets.QWidget()
-        ov = QtWidgets.QVBoxLayout(outw)
-        ov.setContentsMargins(0, 0, 0, 0)
-        ov.setSpacing(10)
         ov.addWidget(self.stack)
         sr = QtWidgets.QHBoxLayout()
         sr.setSpacing(12)
@@ -7825,7 +8155,6 @@ class MainWindow(QtWidgets.QMainWindow):
         sr.addWidget(self.lbl_speed)
         sr.addWidget(self.cb_speed, 1)
         ov.addLayout(sr)
-        self.tabstack.addWidget(outw)
         # one label column for the format pages and the Speed row (so the boxes line up)
         grids = [self.stack.widget(i).layout() for i in range(self.stack.count())]
         col = self.lbl_speed.sizeHint().width()
@@ -7839,41 +8168,82 @@ class MainWindow(QtWidgets.QMainWindow):
             if isinstance(g_, QtWidgets.QGridLayout):
                 g_.setColumnMinimumWidth(0, col)
         self.lbl_speed.setFixedWidth(col)
-        self.tabstack.addWidget(self._page_frame())
-        self.tabstack.addWidget(self._page_volume())
-        self.tabstack.addWidget(self._page_subs())
-        R.addWidget(self.tabstack)
-        R.addSpacing(2)
-        R.addWidget(section("Save as"))
-        nr = QtWidgets.QHBoxLayout()
+
+        self.tabs.add("clip", Section("Clip", clipw, extra=self.lbl_len))
+        self.tabs.add("out", Section("Output", outw))
+        self.tabs.add("frame", Section("Frame", self._page_frame(), opened=False))
+        self.tabs.add("volume", Section("Volume", self._page_volume(), opened=False))
+        self.tabs.add("subs", Section("Subtitles", self._page_subs(), opened=False))
+        self.tabs.set_tips({
+            "clip": ("Clip", "Which part of the video you get: all of it, one part or several clips."),
+            "out": ("Output", "Video, audio or GIF – codec, quality and size of the file."),
+            "frame": ("Frame", "Crop to 9:16, 1:1 … (for TikTok, Reels, Shorts) and the output size."),
+            "volume": ("Volume", "Make parts of the clip quieter or louder – fades, ducking, muting."),
+            "subs": ("Subtitles", "Load the video's subtitles (or your own file), read them, burn them into the "
+                                  "picture or save them as .srt.")})
+        if isinstance(self.cfg.get("open_sections"), list):
+            self.tabs.restore(set(self.cfg["open_sections"]))
+        self.tabs.changed.connect(self._tab_changed)
+        scroll = QtWidgets.QScrollArea()
+        scroll.setObjectName("panelScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content = QtWidgets.QWidget()
+        content.setObjectName("panelBody")
+        cv = QtWidgets.QVBoxLayout(content)
+        cv.setContentsMargins(0, 0, 0, 0)
+        cv.setSpacing(0)
+        for s_ in self.tabs.secs.values():
+            cv.addWidget(s_)
+        cv.addStretch(1)
+        scroll.setWidget(content)
+        pv.addWidget(scroll, 1)
+
+        # export – always visible at the bottom of the panel
+        foot = QtWidgets.QFrame()
+        foot.setObjectName("pfoot")
+        fv = QtWidgets.QVBoxLayout(foot)
+        fv.setContentsMargins(14, 12, 14, 14)
+        fv.setSpacing(8)
+        fg = QtWidgets.QGridLayout()
+        fg.setHorizontalSpacing(8)
+        fg.setVerticalSpacing(6)
+        fg.setColumnStretch(1, 1)
         self.name = QtWidgets.QLineEdit()
         self.name.setClearButtonEnabled(True)
+        self.name.setPlaceholderText("title of the video")
         tip(self.name, "File name", "Leave empty to use the video title. An existing file is never "
                                     "overwritten – a number is added instead.")
         self.lbl_ext = tip(label(".mp4", "ext"), "File type", "Set by the format you picked.")
+        nr = QtWidgets.QHBoxLayout()
+        nr.setSpacing(6)
         nr.addWidget(self.name, 1)
         nr.addWidget(self.lbl_ext)
-        R.addLayout(nr)
-        fr = QtWidgets.QHBoxLayout()
         self.outdir = QtWidgets.QLineEdit()
         tip(self.outdir, "Output folder", "Where the files are saved.")
         self.btn_browse = tip(QtWidgets.QPushButton("Browse …"), "Browse", "Choose the output folder.")
         self.btn_browse.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_browse.clicked.connect(self._pick_dir)
+        fr = QtWidgets.QHBoxLayout()
+        fr.setSpacing(6)
         fr.addWidget(self.outdir, 1)
         fr.addWidget(self.btn_browse)
-        R.addLayout(fr)
+        fg.addWidget(label("Name", "field"), 0, 0)
+        fg.addLayout(nr, 0, 1)
+        fg.addWidget(label("Save to", "field"), 1, 0)
+        fg.addLayout(fr, 1, 1)
+        fv.addLayout(fg)
         self.cb_thumb = QtWidgets.QCheckBox("Also save the thumbnail as JPG")
         self.cb_thumb.setCursor(Qt.CursorShape.PointingHandCursor)
         tip(self.cb_thumb, "Thumbnail as JPG", "Saved next to the file with the same name. "
                                                "For your own videos: the frame at the clip start.")
-        R.addWidget(self.cb_thumb)
-        R.addStretch(1)
+        fv.addWidget(self.cb_thumb)
         self.lbl_out = label("", "outinfo")
         self.lbl_out.setWordWrap(True)
         tip(self.lbl_out, "What you get", "Size, frame rate and format of the file with the current settings – "
                                           "the size in MB is an estimate.")
-        R.addWidget(self.lbl_out)
+        fv.addWidget(self.lbl_out)
         self._out_timer = QtCore.QTimer(self)
         self._out_timer.setInterval(400)
         self._out_timer.timeout.connect(self._update_out_info)
@@ -7882,7 +8252,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.btn.setObjectName("primary")
         self.btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn.clicked.connect(self.start)
-        R.addWidget(self.btn)
+        fv.addWidget(self.btn)
         self.pb = QtWidgets.QProgressBar()
         self.pb.setTextVisible(False)
         self.pb.setRange(0, 1000)
@@ -7890,23 +8260,21 @@ class MainWindow(QtWidgets.QMainWindow):
         self._pb_anim = QtCore.QPropertyAnimation(self.pb, b"value", self)
         self._pb_anim.setDuration(260)
         self._pb_anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
-        R.addWidget(self.pb)
+        fv.addWidget(self.pb)
         self.status = label("Ready.", "status")
         self.status.setWordWrap(True)
         self.status.setMinimumHeight(34)
         self.status.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        R.addWidget(self.status)
-        body.addWidget(right, 9)
+        fv.addWidget(self.status)
+        pv.addWidget(foot)
+        body.addWidget(self.panel)
 
-        # ---- details + footer
-        self.log = QtWidgets.QPlainTextEdit()
-        self.log.setReadOnly(True)
-        self.log.setMaximumBlockCount(2000)
-        self.log.setFixedHeight(130)
-        self.log.hide()
-        v.addWidget(self.log)
-        foot = QtWidgets.QHBoxLayout()
-        foot.setSpacing(4)
+        # ---- status bar
+        sb = QtWidgets.QFrame()
+        sb.setObjectName("statusbar")
+        foot_ = QtWidgets.QHBoxLayout(sb)
+        foot_.setContentsMargins(8, 2, 12, 2)
+        foot_.setSpacing(2)
         self.btn_details = QtWidgets.QPushButton("▸  Details")
         self.btn_open = QtWidgets.QPushButton("Open folder")
         self.btn_show = QtWidgets.QPushButton("Show file")
@@ -7928,24 +8296,35 @@ class MainWindow(QtWidgets.QMainWindow):
         tip(self.btn_show, "Show file", "Shows the last saved file in Explorer.")
         tip(self.btn_upd, "Update yt-dlp", "yt-dlp does the YouTube part. If downloads suddenly fail, "
                                            "an update usually fixes it (also runs automatically once a day).")
-        foot.addWidget(self.btn_details)
-        foot.addWidget(self.btn_open)
-        foot.addWidget(self.btn_show)
-        foot.addStretch(1)
-        foot.addWidget(self.btn_app_upd)
-        foot.addWidget(self.btn_upd)
-        foot.addSpacing(10)
+        foot_.addWidget(self.btn_details)
+        foot_.addWidget(self.btn_open)
+        foot_.addWidget(self.btn_show)
+        foot_.addSpacing(10)
+        foot_.addWidget(label("Your original files are never changed – every export is a new file.", "brand"))
+        foot_.addStretch(1)
+        foot_.addWidget(self.btn_app_upd)
+        foot_.addWidget(self.btn_upd)
+        foot_.addSpacing(10)
         self.lbl_ver = tip(label(f"v{APP_VERSION}", "brand"), f"Version {APP_VERSION}")
-        foot.addWidget(self.lbl_ver, 0, Qt.AlignmentFlag.AlignBottom)
-        foot.addSpacing(6)
-        brand = label("TFROG", "brand")
+        foot_.addWidget(self.lbl_ver)
+        foot_.addSpacing(8)
+        brand = label("tfrog", "brand")
         tip(brand, "made by tfrog")
-        foot.addWidget(brand, 0, Qt.AlignmentFlag.AlignBottom)
-        v.addLayout(foot)
+        foot_.addWidget(brand)
+        v.addWidget(sb)
         for key, fn in (("Space", self._toggle_play), ("I", self._set_in), ("O", self._set_out),
-                        (",", lambda: self._step(-1)), (".", lambda: self._step(1)), ("M", self._toggle_mute)):
+                        (",", lambda: self._step(-1)), (".", lambda: self._step(1)), ("M", self._toggle_mute),
+                        ("F1", self._show_keys), ("?", self._show_keys)):
             sc = QtGui.QShortcut(QtGui.QKeySequence(key), self)
             sc.activated.connect(fn)
+
+    def _show_keys(self):
+        KeysDialog(self).exec()
+
+    def _toggle_panel(self):
+        show = self.panel.isHidden()
+        self.panel.setVisible(show)
+        self.btn_panel.setText("Hide panel" if show else "Show panel")
 
     def _grid(self):
         w = QtWidgets.QWidget()
@@ -7959,6 +8338,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def _combo(self, items, title=None, text=""):
         c = QtWidgets.QComboBox()
         c.addItems(list(items))
+        c.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        c.setMinimumContentsLength(6)      # may get narrower than its longest entry (the panel is narrow)
         c.setCursor(Qt.CursorShape.PointingHandCursor)
         for i, it in enumerate(items):
             if it in ITEM_HELP:
@@ -7988,7 +8369,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cb_size.currentTextChanged.connect(self._size_changed)
         self.target_mb = QtWidgets.QLineEdit()
         self.target_mb.setObjectName("time")
-        self.target_mb.setFixedWidth(70)
+        self.target_mb.setFixedWidth(56)
         self.target_mb.setAlignment(Qt.AlignmentFlag.AlignCenter)
         tip(self.target_mb, "Target size", "File size in MB, e.g. 25 for Discord or 50. Audio is included.")
         self.lbl_mb = label("MB", "field")
@@ -8129,7 +8510,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         ai = self._ai()
         size = f"{ai['px']} px" if ai and ai["px"] else f"{ai['factor']}×" if ai else ""
-        b.setText(f"✦ AI {size} · {ai['model'].split(' –')[0]}" if ai else "✦ AI upscale: off")
+        b.setText(f"AI {size} · {ai['model'].split(' –')[0]}" if ai else "AI upscale: off")
         set_state(b, "on" if ai else "")
         self._ai_tip()
 
@@ -8250,7 +8631,9 @@ class MainWindow(QtWidgets.QMainWindow):
         g.addWidget(self.cb_gif_fps, 1, 1)
         g.addWidget(self._field("Colors", "Colors", h_col), 2, 0)
         g.addWidget(self.cb_gif_col, 2, 1)
-        g.addWidget(label(f"Best for short clips – {GIF_RECOMMENDED} s or less (max {GIF_MAX} s).", "hint"), 3, 1)
+        gh = label(f"Best for short clips – {GIF_RECOMMENDED} s or less (max {GIF_MAX} s).", "hint")
+        gh.setWordWrap(True)
+        g.addWidget(gh, 3, 1)
         return w
 
     def _page_frame(self):
@@ -8267,11 +8650,11 @@ class MainWindow(QtWidgets.QMainWindow):
                                   "Custom": ("Custom", "Any shape: pull the corners and the sides of the box in the "
                                                        "preview as you like, or type the exact size in pixels.")})
         self.seg_aspect.changed.connect(self._aspect_changed)
-        g.addWidget(self._field("Format", "Format", h_fmt), 0, 0)
-        g.addWidget(self.seg_aspect, 0, 1, 1, 2)
+        tip(self.seg_aspect, "Format", h_fmt)
+        g.addWidget(self.seg_aspect, 0, 0, 1, 3)
         self.frame_hint = label("", "hint")
         self.frame_hint.setWordWrap(True)
-        g.addWidget(self.frame_hint, 1, 1, 1, 2)
+        g.addWidget(self.frame_hint, 1, 0, 1, 3)
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(6)
         self.btn_center = tip(QtWidgets.QPushButton("Center box"), "Center box",
@@ -8301,7 +8684,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.free_row.setVisible(False)
         row.addWidget(self.free_row)
         row.addStretch(1)
-        g.addLayout(row, 2, 1, 1, 2)
+        g.addLayout(row, 2, 0, 1, 3)
         g.setRowStretch(3, 1)
         return w
 
@@ -8320,19 +8703,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.lane.selected.connect(self._vol_selected)
         v.addWidget(self.lane)
         pr = QtWidgets.QHBoxLayout()
-        pr.setSpacing(6)
+        pr.setSpacing(4)
         self.lbl_pt = label("Point", "field")
         self.ed_pt_t = tip(QtWidgets.QLineEdit(), "Time of the point",
                            "Type a timecode and press Enter: 1:31.24 · 1:02:03.50 · 90s.")
         self.ed_pt_t.setObjectName("time")
-        self.ed_pt_t.setFixedWidth(100)
+        self.ed_pt_t.setFixedWidth(74)
         self.ed_pt_t.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.ed_pt_t.returnPressed.connect(self._vol_time_entered)
         self.ed_pt_t.editingFinished.connect(self._vol_time_entered)
         self.ed_pt_t.textEdited.connect(lambda _t: set_state(self.ed_pt_t, ""))
         self.ed_pt_g = tip(QtWidgets.QLineEdit(), "Volume of the point", "0 – 200 %, 100 = unchanged.")
         self.ed_pt_g.setObjectName("time")
-        self.ed_pt_g.setFixedWidth(58)
+        self.ed_pt_g.setFixedWidth(44)
         self.ed_pt_g.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.ed_pt_g.returnPressed.connect(self._vol_gain_entered)
         self.ed_pt_g.editingFinished.connect(self._vol_gain_entered)
@@ -8341,6 +8724,8 @@ class MainWindow(QtWidgets.QMainWindow):
                                    "Linear: straight line. Easy ease: starts and ends softly (like After Effects F9). "
                                    "Ease in / out: soft at the start / end only. Hold: stays, then jumps.")
         self.cb_ease.currentTextChanged.connect(self._vol_ease_picked)
+        self.cb_ease.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_ease.setMinimumContentsLength(3)
         self.btn_pt_del = tip(QtWidgets.QPushButton("✕"), "Delete point", "Or press Del in the curve.")
         self.btn_pt_del.setObjectName("mini")
         self.btn_pt_del.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -8398,6 +8783,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cb_font = QtWidgets.QFontComboBox()
         self.cb_font.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cb_font.setEditable(False)
+        self.cb_font.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cb_font.setMinimumContentsLength(8)
         tip(self.cb_font, "Font", h_font)
         self.cb_font.currentFontChanged.connect(lambda f: self._sub_style_set(font=f.family()))
         self.btn_font = tip(QtWidgets.QPushButton("Load font …"), "Load font", "Use a .ttf / .otf file. It is kept "
@@ -8409,7 +8796,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.sp_size.setRange(40, 300)
         self.sp_size.setSingleStep(5)
         self.sp_size.setPageStep(10)
-        self.sp_size.setFixedWidth(96)
+        self.sp_size.setMinimumWidth(80)
         self.sp_size.setCursor(Qt.CursorShape.PointingHandCursor)
         tip(self.sp_size, "Size", "100 % = about 5.5 % of the picture height (of the short side).")
         self.lbl_size_pct = label("100 %", "ptime")
@@ -8441,39 +8828,44 @@ class MainWindow(QtWidgets.QMainWindow):
         g.addWidget(self._field("Subtitles", "Subtitles", h_src), 0, 0)
         g.addWidget(self.cb_subs, 0, 1)
         self.sub_status = label("", "hint")
+        self.sub_status.setWordWrap(True)
         g.addWidget(self.sub_status, 1, 1)
-        g.addWidget(self._field("In the video", "In the video", h_mode), 2, 0)
-        g.addWidget(self.seg_submode, 2, 1)
-        g.addWidget(self._field("Font", "Font", h_font), 3, 0)
+        g.addWidget(self._field("In the video", "In the video", h_mode), 2, 0, 1, 2)
+        g.addWidget(self.seg_submode, 3, 0, 1, 2)
+        g.addWidget(self._field("Font", "Font", h_font), 4, 0)
         fr = QtWidgets.QHBoxLayout()
         fr.setSpacing(6)
         fr.addWidget(self.cb_font, 1)
         fr.addWidget(self.btn_font)
-        g.addLayout(fr, 3, 1)
-        g.addWidget(self._field("Look", "Look", h_look), 4, 0)
+        g.addLayout(fr, 4, 1)
+        g.addWidget(self._field("Size", "Size", h_look), 5, 0)
         lr = QtWidgets.QHBoxLayout()
         lr.setSpacing(8)
-        lr.addWidget(self.sp_size)
+        lr.addWidget(self.sp_size, 1)
         lr.addWidget(self.lbl_size_pct)
-        lr.addWidget(self.btn_col)
-        lr.addWidget(label("text", "field"))
-        lr.addWidget(self.btn_ol)
-        lr.addWidget(label("outline", "field"))
-        lr.addSpacing(6)
-        lr.addWidget(self.cb_bold)
-        lr.addStretch(1)
-        g.addLayout(lr, 4, 1)
-        g.addWidget(self.cb_srt, 5, 1)
+        g.addLayout(lr, 5, 1)
+        g.addWidget(self._field("Colors", "Look", h_look), 6, 0)
+        cr = QtWidgets.QHBoxLayout()
+        cr.setSpacing(6)
+        cr.addWidget(self.btn_col)
+        cr.addWidget(label("text", "field"))
+        cr.addSpacing(8)
+        cr.addWidget(self.btn_ol)
+        cr.addWidget(label("outline", "field"))
+        cr.addStretch(1)
+        cr.addWidget(self.cb_bold)
+        g.addLayout(cr, 6, 1)
+        g.addWidget(self.cb_srt, 7, 0, 1, 2)
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(6)
         row.addWidget(self.btn_lines)
         row.addWidget(self.btn_pos)
         row.addStretch(1)
-        g.addLayout(row, 6, 1)
+        g.addLayout(row, 8, 0, 1, 2)
         self.sub_hint = label("Drag the text in the preview to place it anywhere in the picture.", "hint")
         self.sub_hint.setWordWrap(True)
-        g.addWidget(self.sub_hint, 7, 1)
-        g.setRowStretch(8, 1)
+        g.addWidget(self.sub_hint, 9, 0, 1, 2)
+        g.setRowStretch(10, 1)
         self._fill_subs([])
         return w
 
@@ -8541,11 +8933,10 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ------------------------------------------------------------------ frame tab
     def _tab_changed(self, key):
-        self.tabstack.setCurrentIndex(["out", "frame", "volume", "subs"].index(key))
-        self._fit_stack(self.tabstack)
+        """A panel section was opened or closed."""
         if self.canvas is not None:
-            self.canvas.set_ghost(key == "subs" and bool(self.sub_cues) and self.seg.value() != "mp3")
-        if key == "volume":
+            self.canvas.set_ghost(self.tabs.is_open("subs") and bool(self.sub_cues) and self.seg.value() != "mp3")
+        if key == "volume" and self.tabs.is_open("volume"):
             self._lane_range()
         if key == "frame":
             self._frame_info()
@@ -8670,6 +9061,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.set_badge("frame", bool(self._aspect()))
         self.tabs.set_badge("volume", mode in ("mp4", "mp3") and any(abs(q[1] - 1) > 1e-4 for q in self.vol_pts))
         self.tabs.set_badge("subs", bool(self.sub_cues) and (self.seg_submode.value() != "none" or self.cb_srt.isChecked()))
+        self.tabs.set_summary("frame", self.seg_aspect.value() if self._aspect() else "Whole picture")
+        changed = any(abs(q[1] - 1) > 1e-4 for q in self.vol_pts)
+        self.tabs.set_summary("volume", "Curve" if changed else "Unchanged")
+        sm = {"none": "Only shown here", "burn": "Burned in", "track": "As track"}.get(self.seg_submode.value(), "")
+        self.tabs.set_summary("subs", sm if self.sub_cues else "Off")
 
     # ------------------------------------------------------------------ volume tab
     def _lane_range(self):
@@ -8907,7 +9303,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if mode == "gif" and self.seg_submode.value() == "track":
             self.seg_submode.set_value("burn")
         if self.canvas is not None:
-            self.canvas.set_ghost(look and self.tabs.value() == "subs")
+            self.canvas.set_ghost(look and self.tabs.is_open("subs"))
         self._badges()
 
     def _update_sub_overlay(self, t=None):
@@ -9323,9 +9719,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.ai_px = int(c["ai_px"]) if str(c.get("ai_px") or "").isdigit() else None
         self.ai_model = c.get("ai_model") if c.get("ai_model") in AI_MODELS else DEFAULT_AI_MODEL
         self._ai_changed()
-        if hasattr(self, "tabstack"):
+        if hasattr(self, "stack"):
             self._fit_stack(self.stack)
-            self._fit_stack(self.tabstack)
         pick(self.cb_afmt, "audio_format", AUDIO_FORMATS, DEFAULT_AUDIO)
         pick(self.cb_mp3, "mp3_quality", MP3_QUALITIES, DEFAULT_MP3)
         pick(self.cb_gif_w, "gif_width", GIF_WIDTHS, "480 px")
@@ -9376,7 +9771,7 @@ class MainWindow(QtWidgets.QMainWindow):
             mode=self.seg.value(), theme=self.theme, accent=self.accent, save_thumb=self.cb_thumb.isChecked(),
             volume=self.vol.value(), vol_restore=self._vol_restore, join=self.seg_join.value(),
             aspect=self.seg_aspect.value(),
-            sub_mode=self.seg_submode.value(), save_srt=self.cb_srt.isChecked(),
+            sub_mode=self.seg_submode.value(), save_srt=self.cb_srt.isChecked(), open_sections=self.tabs.open_keys(),
             geometry=bytes(self.saveGeometry().toBase64()).decode())
         try:
             self.cfg["target_mb"] = float(self.target_mb.text().replace(",", "."))
@@ -9500,7 +9895,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.set_shown("volume", mode != "gif")     # GIFs have no sound
         self.tabs.set_shown("subs", mode != "mp3")       # audio has no picture for subtitles
         self._fit_stack(self.stack)
-        self._fit_stack(self.tabstack)
         self._refresh_ext()
         self._update_clip_info()
         if self.canvas is not None:
@@ -9541,6 +9935,9 @@ class MainWindow(QtWidgets.QMainWindow):
             else:
                 txt = f"{verb} {ext}"
             self.btn.setText(txt)
+            summ = {"mp4": self.cb_codec.currentText(), "mp3": self.cb_afmt.currentText(),
+                    "gif": f"GIF · {self.cb_gif_w.currentText()}"}[mode]
+            self.tabs.set_summary("out", summ)
             tip(self.btn, self.btn.text(), "Starts – the file is saved to the output folder.")
 
     def _size_changed(self, name):
@@ -9626,7 +10023,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._update_clip_info()
             return
         if not re.match(r"https?://\S+\.\S+", url):
-            self.thumb.set_text("Paste a YouTube link to see a preview")
+            self.thumb.set_text("Drop a video here\nor paste a YouTube link above")
             self.vtitle.setText("")
             self.vmeta.setText("")
             self._update_clip_info()
@@ -9959,7 +10356,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if show:
             dur = self.info.get("duration") or 0
             self.btn_offer_copy.setVisible(self._pv_state != "loading")
-            self.btn_offer_copy.setText("▶  Load small copy" + (f"  (≈ {preview_mb(dur)} MB)" if dur else ""))
+            self.btn_offer_copy.setText("Load small copy" + (f"  (≈ {preview_mb(dur)} MB)" if dur else ""))
             can = self._can_stream()
             self.btn_offer_live.setEnabled(can)
             tip(self.btn_offer_live, "Live YouTube preview",
@@ -9986,7 +10383,7 @@ class MainWindow(QtWidgets.QMainWindow):
         live = kind == "stream"
         can = live or self._can_stream()
         b.setEnabled(can)
-        b.setText("●  Live YouTube" if live else "○  Live YouTube")
+        b.setText("Live YouTube")
         set_state(b, "on" if live else "")
         tip(b, "Live YouTube preview",
             ("Playing live from YouTube – pick the quality on the right (▾). Click to go back to the downloaded "
@@ -10577,8 +10974,8 @@ class MainWindow(QtWidgets.QMainWindow):
         elif mode == "gif" and not join and any(b - a > GIF_MAX for a, b in self.clips):
             self._hint(f"Each GIF can be at most {GIF_MAX} s.", "error")
         else:
-            self._hint(f"Editing clip {self.cur + 1}: drag the handles, type times, or press ⇤ Start / End ⇥ "
-                       "while the preview plays. Pick another clip in the list on the right.", "")
+            self._hint(f"Editing clip {self.cur + 1}: drag the handles under the video, type times, or press "
+                       "Start here / End here (I / O) while the preview plays. Pick another clip in the list.", "")
         title = self.info.get("title") if self._is_info_current() else ""
         if join:
             self.name.setPlaceholderText(self._default_name() or "File name (default: video title)")
@@ -10668,7 +11065,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _set_busy(self, busy):
         self.busy = busy
-        for w in (self.url, self.btn_paste, self.btn_file, self.t_from, self.t_to, self.slider, self.seg, self.tabstack,
+        for w in (self.url, self.btn_paste, self.btn_file, self.t_from, self.t_to, self.slider, self.seg, *self.tabs.bodies(),
                   self.name, self.outdir, self.btn_browse, self.btn_upd, self.cb_thumb, self.btn_thumb, *self.chips,
                   self.seg_clips, self.multi_box, self.btn_set_in, self.btn_set_out, self.btn_hist, self.btn_still,
                   self.btn_chapters, self.btn_app_upd):

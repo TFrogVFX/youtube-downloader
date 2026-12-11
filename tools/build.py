@@ -32,6 +32,8 @@ def main():
         "pip": ["yt-dlp[default]", "PySide6-Essentials", "PySide6-Addons"],
         "extra": ["icon.ico"],
     }
+    if old.get("setup_sha256"):          # the setup exe didn't change -> keep its checksum for web-install.ps1
+        info["setup_sha256"] = old["setup_sha256"]
     vfile.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     ps1 = (ROOT / "installer" / "install.ps1").read_text(encoding="utf-8-sig")
     m = re.search(r"\$AppVersion = '([\d.]+)'", ps1)

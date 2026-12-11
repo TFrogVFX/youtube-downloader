@@ -9,6 +9,7 @@ Windows app for YouTube: download a clip (time range, frame-accurate), the audio
 - Volume curve (fades, ducking, muting), save the frame you see as PNG
 - Subtitles: load (YouTube, your file, .srt / .vtt / .ass), edit, own font, colors, place anywhere, burn in or add as track
 - History of all links, own folders for the history and the small preview copies, themes and accent colors, hover help
+- Calm layout: the video on neutral grey, all settings in one panel on the right (open / close the sections, hide the panel), export always at the bottom, F1 shows every shortcut
 
 ## Install
 
@@ -33,7 +34,7 @@ The login is stored encrypted with Windows' own protection (readable only by you
 
 ## AI upscaling for pictures (optional)
 
-The **✦ AI** button next to *Save frame* makes frames and thumbnails 2× or 4× bigger (videos stay as they are).
+The **AI upscale** button next to *Save frame* makes frames and thumbnails 2× or 4× bigger (videos stay as they are).
 Models: **UltraSharp** (Kim2091), **Siax** (NMKD, large), **Nomos8kSC** (Phhofm), Real-ESRGAN for films and photos;
 **Real-CUGAN Pro**, **HFA2k** (Phhofm), Real-ESRGAN anime for anime. Everything is downloaded on first use (checksums
 checked; ncnn files from the Upscayl project) and runs on any graphics card with Vulkan (NVIDIA / AMD / Intel).

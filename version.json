@@ -1,8 +1,8 @@
 {
-  "version": "2.9.15",
+  "version": "3.0.0",
   "file": "tfrog_ytclip.pyw",
-  "sha256": "5a1cf020a4c54317bcb6098c6d78e0293cfaaa96312d1ada701b742a92046078",
-  "notes": "Sign-in browser list: Opera, Opera GX and every browser Windows knows (Start menu internet list + usual install folders)",
+  "sha256": "7cb0210393e2d418923b917bb753a9b45a3c03cf2195287d25e629f85eec23d1",
+  "notes": "New look: video on neutral grey, settings in one panel with sections (Clip, Output, Frame, Volume, Subtitles), export always visible at the bottom, calmer colors (blue accent), shortcut overview (F1)",
   "pip": [
     "yt-dlp[default]",
     "PySide6-Essentials",

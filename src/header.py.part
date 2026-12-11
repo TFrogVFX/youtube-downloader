@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 APP = "YouTube Downloader"
-APP_VERSION = "2.9.15"
+APP_VERSION = "3.0.0"
 UPDATE_REPO = "TFrogVFX/youtube-downloader"   # "Update app" loads the newest version from this GitHub repo
 UPDATE_BASE = f"https://raw.githubusercontent.com/{UPDATE_REPO}/main/"
 APP_ID = "tfrog.YouTubeDownloader"  # Windows AppUserModelID (own taskbar entry)
@@ -198,19 +198,20 @@ LOCAL_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".ts", ".m2ts", "
               ".mpeg", ".3gp", ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus"}
 
 # ---- appearance (user can change theme + accent color in the app)
-THEMES = {
-    "Dark": dict(bg="#0d0e10", panel="#15161a", panel2="#1d1f24", field="#111216", border="#272a31",
-                 border_hi="#3a3e47", text="#ececee", muted="#8b8f99", dark=True),
+THEMES = {   # stage = neutral grey around the video (black, white or colour there would change how the picture looks)
+    "Dark": dict(bg="#1c1c1c", panel="#262626", panel2="#2f2f2f", field="#1e1e1e", border="#3a3a3a",
+                 border_hi="#4d4d4d", text="#ececec", muted="#a8a8a8", stage="#333333", dark=True),
     "Midnight": dict(bg="#0a0f1c", panel="#101829", panel2="#172036", field="#0c1323", border="#22304a",
-                     border_hi="#33456a", text="#e6ebf5", muted="#8792aa", dark=True),
-    "Light": dict(bg="#eef0f3", panel="#ffffff", panel2="#f2f3f6", field="#f7f8fa", border="#dcdfe5",
-                  border_hi="#c3c8d1", text="#16181d", muted="#6b7280", dark=False),
+                     border_hi="#33456a", text="#e6ebf5", muted="#8f9ab2", stage="#232b3b", dark=True),
+    "Light": dict(bg="#e4e4e4", panel="#f7f7f7", panel2="#ececec", field="#ffffff", border="#d2d2d2",
+                  border_hi="#b4b4b4", text="#1c1c1c", muted="#5c5c5c", stage="#b0b0b0", dark=False),
 }
-ACCENTS = [("Lime", "#c4f240"), ("Mint", "#3ddc97"), ("Cyan", "#22d3ee"), ("Blue", "#4d8bff"),
-           ("Violet", "#a78bfa"), ("Pink", "#ff5fa2"), ("Red", "#ff4d4d"), ("Orange", "#ff9f43"),
+ACCENTS = [("Blue", "#2f6fdb"), ("Graphite", "#6e7681"), ("Teal", "#17766a"), ("Orange", "#c2621f"),
+           ("Red", "#d0453f"), ("Pink", "#c4477d"), ("Violet", "#7b61d1"), ("Mint", "#3ddc97"), ("Lime", "#c4f240"),
            ("Yellow", "#ffd43b")]
 DEFAULT_THEME = "Dark"
-DEFAULT_ACCENT = "#ff4d4d"
+DEFAULT_ACCENT = "#2f6fdb"
+OLD_DEFAULT_ACCENTS = ("#c4f240", "#ff4d4d")   # earlier defaults -> moved to the new one once
 WARN_COLOR = "#f0b429"
 ERR_COLOR = "#ff6b6b"
 
