@@ -13,12 +13,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface Export {
     data object Idle : Export
@@ -48,9 +50,12 @@ class ExportService : Service() {
             if (work?.isActive != true) finish(Export.Idle)
             return START_NOT_STICKY
         }
-        work = scope.launch {
+        // starts right here, so a cancel that comes at once still ends in finish()
+        work = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = try {
-                val saved = Exporter(applicationContext) { text, p -> report(job.title, text, p) }.run(job)
+                val saved = withContext(Dispatchers.IO) {
+                    Exporter(applicationContext) { text, p -> report(job.title, text, p) }.run(job)
+                }
                 done(saved)
                 Export.Done(saved)
             } catch (e: CancellationException) {

@@ -84,7 +84,7 @@ jobs:
         run: python3 tools/report.py d-
       - if: always()
         working-directory: android
-        run: python3 tools/report.py 2-
+        run: python3 tools/report.py e-
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -68,9 +68,14 @@ class ScreenTest {
             shot("f-saved")
 
             // cancel leaves nothing behind
-            s.onActivity { ExportService.dismiss(); model.download(); ExportService.cancel(context) }
-            Thread.sleep(3000)
-            assertEquals(Export.Idle, ExportService.state.value)
+            for (wait in listOf(0L, 150L, 900L)) {     // at once, while downloading, while cutting
+                s.onActivity { ExportService.dismiss(); model.download() }
+                Thread.sleep(wait)
+                s.onActivity { ExportService.cancel(context) }
+                Thread.sleep(2500)
+                assertEquals("cancelled after $wait ms", Export.Idle, ExportService.state.value)
+                assertTrue("files are gone after $wait ms", !File(context.cacheDir, "job").exists())
+            }
             context.contentResolver.delete(end.saved.uri, null, null)
         }
         server.close()

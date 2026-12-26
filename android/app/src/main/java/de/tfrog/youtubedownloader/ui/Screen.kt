@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -37,6 +38,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -60,6 +63,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -186,20 +191,10 @@ private fun ColumnScope.VideoPart(ui: Ui, model: Model, busy: Boolean) {
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Choice(listOf("Video (MP4)", "Audio (MP3)"), if (ui.audio) 1 else 0, !busy) { model.audio(it == 1) }
-        if (ui.audio) {
-            val rates = listOf(320, 256, 192, 128)
-            Choice(rates.map { "$it kbps" }, rates.indexOf(ui.kbps), !busy) { model.kbps(rates[it]) }
-        } else {
-            val h = ui.probed?.video?.heights?.take(5) ?: listOf(1080, 720, 480, 360)
-            Choice(h.map { "${it}p" }, h.indexOf(h.firstOrNull { it <= ui.height } ?: h.last()), !busy) { model.height(h[it]) }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("File name", fontSize = 13.sp, color = C.muted)
-            val focus = LocalFocusManager.current
-            Field(ui.name, model::name, if (ui.title.isEmpty()) "Video title" else ui.autoName, Modifier.fillMaxWidth(), enabled = !busy) { focus.clearFocus() }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("File name", fontSize = 13.sp, color = C.muted)
+        val focus = LocalFocusManager.current
+        Field(ui.name, model::name, if (ui.title.isEmpty()) "Video title" else ui.autoName, Modifier.fillMaxWidth(), enabled = !busy) { focus.clearFocus() }
     }
 }
 
@@ -211,11 +206,11 @@ private fun RowScope.TimeBox(label: String, value: Double, enabled: Boolean, max
             Text(label, fontSize = 13.sp, color = C.muted)
             Text(Time.full(value), fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, color = if (enabled) C.text else C.muted, style = NUMBERS)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Quiet("−0.1", Modifier.weight(1f), enabled, tight = true) { onSet(value - 0.1) }
-            Quiet("+0.1", Modifier.weight(1f), enabled, tight = true) { onSet(value + 0.1) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Quiet("−", Modifier.width(40.dp), enabled, tight = true, says = "$label 0.1 seconds earlier") { onSet(value - 0.1) }
+            Quiet("$label here", Modifier.weight(1f), enabled, tight = true, onClick = onHere)
+            Quiet("+", Modifier.width(40.dp), enabled, tight = true, says = "$label 0.1 seconds later") { onSet(value + 0.1) }
         }
-        Quiet("$label here", Modifier.fillMaxWidth(), enabled, tight = true, onClick = onHere)
     }
     if (edit) TimeDialog(label, value, max, { edit = false }) { edit = false; onSet(it) }
 }
@@ -267,15 +262,42 @@ private fun Bottom(ui: Ui, export: Export, model: Model, onDownload: () -> Unit)
                     Result(export.saved)
                     TextButton({ ExportService.dismiss() }, Modifier.fillMaxWidth()) { Text("Make another one", color = C.accentText) }
                 }
-                else -> Button(onDownload, Modifier.fillMaxWidth().heightIn(min = 50.dp), enabled = ui.probed != null, shape = SHAPE,
-                    colors = ButtonDefaults.buttonColors(C.accent, Color.White, C.panel2, C.muted)) {
-                    if (ui.loading) {
-                        CircularProgressIndicator(Modifier.padding(end = 10.dp).height(16.dp).aspectRatio(1f), C.muted, 2.dp)
-                        Text("Reading the video", fontSize = 16.sp)
-                    } else {
-                        val what = if (ui.audio) "Download MP3" else "Download MP4"
-                        Text(if (ui.whole) what else "$what · ${Time.full(ui.length)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                else -> {
+                    Output(ui, model)
+                    Button(onDownload, Modifier.fillMaxWidth().heightIn(min = 50.dp), enabled = ui.probed != null, shape = SHAPE,
+                        colors = ButtonDefaults.buttonColors(C.accent, Color.White, C.panel2, C.muted)) {
+                        if (ui.loading) {
+                            CircularProgressIndicator(Modifier.padding(end = 10.dp).height(16.dp).aspectRatio(1f), C.muted, 2.dp)
+                            Text("Reading the video", fontSize = 16.sp)
+                        } else {
+                            val what = if (ui.audio) "Download MP3" else "Download MP4"
+                            Text(if (ui.whole) what else "$what · ${Time.full(ui.length)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** MP4 or MP3 and how good – always visible above the button. */
+@Composable
+private fun Output(ui: Ui, model: Model) {
+    val sizes = ui.probed?.video?.heights ?: listOf(1080, 720, 480, 360)
+    val rates = listOf(320, 256, 192, 128)
+    var open by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Choice(listOf("MP4 video", "MP3 audio"), if (ui.audio) 1 else 0, Modifier.weight(1f)) { model.audio(it == 1) }
+        Box {
+            val now = if (ui.audio) "${ui.kbps} kbps" else "${sizes.firstOrNull { it <= ui.height } ?: sizes.last()}p"
+            Quiet("$now  ▾", Modifier.widthIn(min = 112.dp), says = "Quality $now") { open = true }
+            DropdownMenu(open, { open = false }, containerColor = C.panel2) {
+                for (q in if (ui.audio) rates else sizes) {
+                    val name = if (ui.audio) "$q kbps" else "${q}p"
+                    DropdownMenuItem({ Text(name, color = if (name == now) C.accentText else C.text) }, {
+                        if (ui.audio) model.kbps(q) else model.height(q)
+                        open = false
+                    })
                 }
             }
         }
@@ -349,21 +371,21 @@ private fun Field(
 }
 
 @Composable
-private fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, tight: Boolean = false, onClick: () -> Unit) {
-    OutlinedButton(onClick, modifier.heightIn(min = if (tight) 42.dp else 46.dp), enabled, SHAPE,
+private fun Quiet(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, tight: Boolean = false, says: String? = null, onClick: () -> Unit) {
+    OutlinedButton(onClick, (if (says != null) modifier.semantics { contentDescription = says } else modifier).heightIn(min = if (tight) 42.dp else 46.dp), enabled, SHAPE,
         ButtonDefaults.outlinedButtonColors(if (tight) C.panel2 else C.panel, C.text, Color.Transparent, C.borderHi),
-        border = BorderStroke(1.dp, C.border), contentPadding = PaddingValues(if (tight) 6.dp else 14.dp, 0.dp)) {
+        border = BorderStroke(1.dp, C.border), contentPadding = PaddingValues(if (tight) 4.dp else 14.dp, 0.dp)) {
         Text(text, fontSize = 14.sp, maxLines = 1)
     }
 }
 
 @Composable
-private fun Choice(options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(C.panel, SHAPE).border(1.dp, C.border, SHAPE).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+private fun Choice(options: List<String>, selected: Int, modifier: Modifier, onPick: (Int) -> Unit) {
+    Row(modifier.background(C.panel, SHAPE).border(1.dp, C.border, SHAPE).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == selected
-            Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(6.dp)).background(if (on) C.borderHi else Color.Transparent)
-                .selectable(on, enabled, Role.RadioButton) { onPick(i) }, Alignment.Center) {
+            Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp)).background(if (on) C.borderHi else Color.Transparent)
+                .selectable(on, role = Role.RadioButton) { onPick(i) }, Alignment.Center) {
                 Text(o, fontSize = 14.sp, maxLines = 1, color = if (on) C.text else C.muted, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
