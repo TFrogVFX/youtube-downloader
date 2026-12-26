@@ -67,24 +67,7 @@ jobs:
       - name: Results
         if: always()
         working-directory: android
-        run: |
-          sudo apt-get install -y -qq webp > /dev/null
-          python3 tools/report.py
-      - if: always()
-        working-directory: android
-        run: python3 tools/report.py a-
-      - if: always()
-        working-directory: android
-        run: python3 tools/report.py b-
-      - if: always()
-        working-directory: android
-        run: python3 tools/report.py c-
-      - if: always()
-        working-directory: android
-        run: python3 tools/report.py d-
-      - if: always()
-        working-directory: android
-        run: python3 tools/report.py e-
+        run: python3 tools/report.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

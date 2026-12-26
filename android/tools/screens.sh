@@ -5,6 +5,7 @@ app=de.tfrog.youtubedownloader.test
 mkdir -p screens
 shot() { adb exec-out screencap -p > "screens/$1.png"; }
 adb shell settings put global window_animation_scale 0
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $app/de.tfrog.youtubedownloader.MainActivity
 sleep 12; shot 1-start
