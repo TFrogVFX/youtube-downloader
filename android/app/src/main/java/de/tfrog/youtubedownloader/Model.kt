@@ -56,6 +56,11 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** For the tests: show this state */
+    internal fun show(ui: Ui) {
+        flow.value = ui
+    }
+
     /** Typed, pasted or shared text. A link in it is opened right away. */
     fun link(text: String) {
         val id = youtubeId(text)

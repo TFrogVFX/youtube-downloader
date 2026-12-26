@@ -133,6 +133,11 @@ class ExportService : Service() {
             context.startService(Intent(context, ExportService::class.java).setAction(CANCEL))
         }
 
+        /** For the tests: show this state */
+        internal fun show(state: Export) {
+            flow.value = state
+        }
+
         fun dismiss() {
             if (flow.value !is Export.Running) flow.value = Export.Idle
         }

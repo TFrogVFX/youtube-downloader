@@ -14,44 +14,24 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.RandomAccessFile
-import java.net.ServerSocket
-import java.net.Socket
-import kotlin.concurrent.thread
 
 /** Runs the real tools on the device: yt-dlp loads from a small local server, FFmpeg cuts, the result is saved and measured. */
 @RunWith(AndroidJUnit4::class)
 class EngineTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private lateinit var dir: File
-    private lateinit var server: Server
+    private lateinit var server: TestServer
 
     @Before
     fun setUp() = runBlocking {
-        Engine.attach(context)
-        dir = File(context.cacheDir, "test").apply { mkdirs() }
-        if (!File(dir, "a.m4a").exists()) {
-            Engine.ffmpeg(listOf("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=20", "-c:v", "libx264", "-preset", "ultrafast",
-                "-pix_fmt", "yuv420p", "-g", "150", "-movflags", "+faststart", "$dir/v.mp4"), 20.0) {}
-            Engine.ffmpeg(listOf("-f", "lavfi", "-i", "sine=f=440:d=20", "-c:a", "aac", "-movflags", "+faststart", "$dir/a.m4a"), 20.0) {}
-        }
-        server = Server(dir)
+        dir = TestVideo.make(context)
+        server = TestServer(dir)
     }
 
     @After
     fun tearDown() = server.close()
 
-    private fun probed(big: Boolean = false): Probed {
-        fun size(f: String) = if (big) 200_000_000 else File(dir, f).length()
-        val base = "http://127.0.0.1:${server.port}"
-        val json = """{"id":"aqz-KE-bpKQ","title":"Test: colours & sound?","channel":"tfrog","duration":20,"extractor":"youtube","extractor_key":"Youtube",
-            "webpage_url":"https://www.youtube.com/watch?v=aqz-KE-bpKQ","formats":[
-            {"format_id":"140","ext":"m4a","url":"$base/a.m4a","protocol":"http","vcodec":"none","acodec":"mp4a.40.2","tbr":129,"filesize":${size("a.m4a")},"http_headers":{"User-Agent":"test","Accept":"*/*"}},
-            {"format_id":"136","ext":"mp4","url":"$base/v.mp4","protocol":"http","vcodec":"avc1.4d401f","acodec":"none","width":1280,"height":720,"fps":30,"tbr":900,"filesize":${size("v.mp4")},"http_headers":{"User-Agent":"test","Accept":"*/*"}}
-            ]}""".replace("\n", "")
-        val f = File(dir, "info.json").apply { writeText(json) }
-        return Probed(Video.parse(json), f)
-    }
+    private fun probed(big: Boolean = false) = TestVideo.probed(dir, server.port, big)
 
     private fun make(job: Job): Pair<Saved, Double> = runBlocking {
         val steps = mutableListOf<String>()
@@ -109,7 +89,6 @@ class EngineTest {
 
     @Test
     fun clipOfBigVideoIsCutOnline() {
-        server.sent = 0
         val (s, sec) = make(Job(probed(big = true), 12.0, 14.0, false, 720, 320, "online"))
         assertEquals(2.0, sec, 0.1)
         assertFalse(Log.text(), "Direct cut failed" in Log.text())
@@ -147,54 +126,5 @@ class EngineTest {
         println(text)
         InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("note", text) })
         android.util.Log.i("EngineTest", text)
-    }
-
-    /** Files with byte ranges, like YouTube's servers */
-    private class Server(private val dir: File) {
-        private val socket = ServerSocket(0)
-        val port = socket.localPort
-        @Volatile var sent = 0L
-
-        init {
-            thread(isDaemon = true) {
-                while (true) {
-                    val s = try { socket.accept() } catch (_: Exception) { break }
-                    thread(isDaemon = true) { runCatching { s.use(::serve) } }
-                }
-            }
-        }
-
-        fun close() = socket.close()
-
-        private fun serve(s: Socket) {
-            val lines = mutableListOf<String>()
-            val r = s.getInputStream().bufferedReader()
-            while (true) {
-                val l = r.readLine() ?: break
-                if (l.isEmpty()) break
-                lines += l
-            }
-            val f = File(dir, lines[0].split(' ')[1].trimStart('/'))
-            val total = f.length()
-            val m = lines.firstNotNullOfOrNull { Regex("(?i)range: bytes=(\\d+)-(\\d*)").find(it) }
-            val a = m?.groupValues?.get(1)?.toLong() ?: 0
-            val b = m?.groupValues?.get(2)?.toLongOrNull()?.coerceAtMost(total - 1) ?: (total - 1)
-            val o = s.getOutputStream()
-            o.write(("HTTP/1.1 ${if (m != null) "206 Partial Content" else "200 OK"}\r\nAccept-Ranges: bytes\r\nContent-Type: video/mp4\r\n" +
-                "Content-Length: ${b - a + 1}\r\n" + (if (m != null) "Content-Range: bytes $a-$b/$total\r\n" else "") + "Connection: close\r\n\r\n").toByteArray())
-            RandomAccessFile(f, "r").use { x ->
-                x.seek(a)
-                val buf = ByteArray(65536)
-                var left = b - a + 1
-                while (left > 0) {
-                    val n = x.read(buf, 0, minOf(left, buf.size.toLong()).toInt())
-                    if (n < 0) break
-                    o.write(buf, 0, n)
-                    left -= n
-                    sent += n
-                }
-            }
-            o.flush()
-        }
     }
 }
