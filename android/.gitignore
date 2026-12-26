@@ -1,0 +1,10 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.apk
+# yt-dlp is loaded at build time (tools/get-ytdlp.sh)
+app/src/main/res/raw/ytdlp
+# never commit the private signing key
+release.keystore

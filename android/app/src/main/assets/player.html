@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden }
+#p, iframe, video { width: 100%; height: 100%; border: 0; display: block }
+</style>
+</head>
+<body>
+<div id="p"></div>
+<script>
+// YouTube's own player as the preview. If a video may not be embedded, the app hands in a small stream instead.
+var yt = null, v = null, stopAt = -1, still = false, dur = 0;
+
+function api() {
+  var s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = function () { App.failed(-1) };
+  document.head.appendChild(s);
+}
+function onYouTubeIframeAPIReady() {
+  yt = new YT.Player('p', {
+    videoId: '__ID__',
+    playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, origin: '__ORIGIN__' },
+    events: {
+      onReady: function () { App.ready() },
+      onError: function (e) { App.failed(e.data) },
+      onStateChange: function (e) {
+        if (e.data === 1 && still) { still = false; yt.pauseVideo(); yt.unMute(); return }
+        App.playing(e.data === 1 || e.data === 3);
+      }
+    }
+  });
+}
+function file(url) {
+  if (yt && yt.destroy) { try { yt.destroy() } catch (x) {} }
+  yt = null;
+  document.body.innerHTML = '';
+  v = document.createElement('video');
+  v.playsInline = true; v.preload = 'auto'; v.src = url;
+  v.onloadedmetadata = function () { App.ready() };
+  v.onerror = function () { App.failed(-2) };
+  v.onplay = function () { App.playing(true) };
+  v.onpause = function () { App.playing(false) };
+  v.onclick = function () { v.paused ? v.play() : v.pause() };
+  document.body.appendChild(v);
+}
+function now() { return v ? v.currentTime : (yt && yt.getCurrentTime ? yt.getCurrentTime() || 0 : 0) }
+function length() { return v ? v.duration || 0 : (yt && yt.getDuration ? yt.getDuration() || 0 : 0) }
+function play() { still = false; if (v) v.play(); else if (yt && yt.playVideo) { yt.unMute(); yt.playVideo() } }
+function pause() { stopAt = -1; if (v) v.pause(); else if (yt && yt.pauseVideo) yt.pauseVideo() }
+function seek(t, last) {
+  stopAt = -1;
+  if (v) { v.currentTime = t; return }
+  if (!yt || !yt.seekTo) return;
+  var s = yt.getPlayerState();
+  if (s === -1 || s === 5) { still = true; yt.mute() }   // jumping in a video that hasn't started would start it
+  yt.seekTo(t, last);
+}
+function range(a, b) { seek(a, true); play(); stopAt = b }
+setInterval(function () {
+  var t = now(), d = length();
+  if (d > 0 && d !== dur) { dur = d; App.duration(d) }
+  if (stopAt >= 0 && t >= stopAt) { var b = stopAt; pause(); seek(b, true); t = b }
+  App.time(t);
+}, 80);
+api();
+</script>
+</body>
+</html>
